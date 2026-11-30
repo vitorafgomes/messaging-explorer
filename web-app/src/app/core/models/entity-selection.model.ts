@@ -6,6 +6,8 @@ export interface EntitySelection {
   type: EntityType;
   node: TreeNode;
   entity?: QueueInfo | TopicInfo | SubscriptionInfo;
+  /** The open connection the entity belongs to: the one its node names, else the one active as it was selected; null when nothing is connected. */
+  connectionId?: string | null;
 }
 
 export interface SelectionState {

@@ -2,7 +2,7 @@
 title: "Api history"
 version: "1.2"
 date: 2026-11-13
-updated: 2026-11-20
+updated: 2026-11-26
 changes: "v1.2: 2026-11-16, a peek the broker did not answer. v1.1: dated entries above the version notes"
 page_type: reference
 status: active
@@ -15,6 +15,32 @@ reliability: high
 # Api history
 
 What changed when in the project [[pages/services/api|Api]] describes, newest first.
+
+## 2026-11-26
+
+- `POST api/connections/{id}/activate` makes an open connection the active one and closes nothing; 404 when it is not open (`src/ServiceBusExplorer.Api/Controllers/ConnectionsController.cs#Activate`).
+- Step 4 of [[pages/roadmap/several-connections]]: the Monitoring poll runs one cycle per open provider and the store keeps the snapshots of each apart ([[pages/services/api/monitoring]]); the snapshot and history routes and the count of a purge are those of the connection the request names. Before, one poll read the active provider and one list held its snapshots.
+- Step 3 of [[pages/roadmap/several-connections]]: `GET api/connections/{id}/capabilities` answers the capabilities of one open connection, 404 when it is not open, and `GET api/connections/open` lists the open connections with their target, their kind of broker and which is active (`src/ServiceBusExplorer.Api/Controllers/ConnectionsController.cs#GetConnectionCapabilities`, `src/ServiceBusExplorer.Api/Controllers/ConnectionsController.cs#GetOpenConnections`). Before, capabilities were answered per kind of broker, so an emulator and a namespace open together could not both be told.
+- Step 2 of [[pages/roadmap/several-connections]]: a request names the connection it acts on in the header `X-Connection-Id` (`src/ServiceBusExplorer.Api/Connections/ProviderLeaseFilter.cs#ProviderLeaseFilter`). Every action of the queues, topics, sessions, namespace and monitoring controllers, the hours of the history and the record of what the app did use the provider of the request; with no header, the active one, as before; a header that names a connection that is not open is refused with 409 and reaches no broker. Before, every route read the one active provider.
+- Step 1 of [[pages/roadmap/several-connections]]: the static provider slot became a registry of open providers (`src/ServiceBusExplorer.Api/Connections/ProviderRegistry.cs#ProviderRegistry`). Connecting still closes the connection before; `connect?keepOthers=true` keeps the others open, up to ten, and `POST api/connections/{id}/disconnect` closes one. An action that reaches a broker now holds its provider, so a connect or disconnect meanwhile waits for it; stopping the API closes every open provider. Before, the old provider could be disposed under a running call, and nothing closed it at shutdown.
+
+- A test for every route of the queues, topics and sessions controllers when no broker is connected, read from the running app, 77 routes: `src/ServiceBusExplorer.Api.Tests/NothingConnectedTests.cs`. Before, only the namespace and definitions routes had one. It is the first of the tests that hold today's behaviour before [[pages/roadmap/several-connections]].
+
+## 2026-11-25
+
+- What a second reader found in the Monitoring history ([[pages/services/api/history]], [[pages/services/api/history-readings]]): the count of a purge comes from the last poll of the connection, so nothing is read from the broker before a purge; a reading holds what each queue acknowledged since the poll before, so a queue recreated or replaced no longer reads as deliveries; the app's totals and hours come from hour totals of each call, so a run of hours is counted in each hour and a session of more than 100 operations loses none; a joined run starts at its earliest call; deleting the history or turning it off forgets the session too. Before, a stalled count read could hold a purge back, and the numbers above could be wrong.
+- What the app did, as the artboard draws it ([[pages/services/api/history]]): a resubmit whose request says `Automatic` is recorded as `auto resubmit`, and a purge records what waited, read once before it on a provider that gives counts; a failed read leaves the count null and the purge as it is. Before, both read as a plain resubmit and a purge with no count.
+
+## 2026-11-24
+
+- The count reading of each poll and the 24 hours, row 5 of [[pages/roadmap/settings-data-and-updates]] ([[pages/services/api/history-readings]]): each poll that stored a snapshot records one reading of the totals, kept for the session and written with the history on; `GET api/history/hours` answers 24 hours of what the broker acknowledged and what this app did. The table `count_readings` lost `entity` and gained `acknowledged`. `MonitoringBackgroundService` takes the history service.
+- What the broker counted as processed, row 4 of [[pages/roadmap/settings-data-and-updates]] ([[pages/services/api/monitoring]]): a snapshot carries `processed`, the acknowledged deliveries of every queue and their rate per minute, null for a provider that does not count them; `GET api/history/operations` also answers the totals by kind of the last 24 hours. Before, the snapshot held counts only.
+- The record of what the app did, row 3 of [[pages/roadmap/settings-data-and-updates]] ([[pages/services/api/history]]): a filter records each resubmit, delete, move, purge and send the API answered with success, with names and numbers only; `GET api/history/operations` answers the newest 100, the calls of one run joined in one row; with the history off they are kept in memory for the session. Before, nothing recorded an operation. The table `operations` gained `possible_duplicates` and a count that can be null. No controller changed. New tests: `src/ServiceBusExplorer.Api.Tests/HistoryRecordingTests.cs`.
+- The Monitoring history, row 2 of [[pages/roadmap/settings-data-and-updates]] ([[pages/services/api/history]]): a setting off by default in `history.json`, a SQLite file `history.db` created by the first record, pruned by the period at start and once an hour and trimmed to a ceiling, and three routes under `api/history`. Before, the API kept nothing of Monitoring on disk. `DELETE api/connections/clear-all` also deletes the history and answers `historyDeleted`. Nothing records into it yet. New dependency: `Microsoft.Data.Sqlite`. New tests: `src/ServiceBusExplorer.Api.Tests/HistoryTests.cs`; `ManualTimeProvider` of `MonitoringBackgroundServiceTests.cs` became internal so they share it.
+
+## 2026-11-23
+
+- The local test brokers of [[pages/decisions/0009-local-test-brokers-in-docker]], backend only ([[pages/services/api/local-brokers]]): `LocalBrokerService` runs `docker compose` with fixed arguments for two projects, `messaging-explorer-local-rabbitmq` and `messaging-explorer-local-servicebus`, behind five routes under `api/local-brokers` that nothing calls yet; it adds the connections "Local RabbitMQ" and "Local Service Bus" under "Local brokers" / "Development", generates the RabbitMQ password, refuses the emulator without the stored license acceptance, and stops what runs when the API quits. Run by hand against real Docker on Linux the same day; Windows and macOS were not run ([[pages/services/api/known-gaps]]).
 
 ## 2026-11-20
 
@@ -56,7 +82,7 @@ What changed when in the project [[pages/services/api|Api]] describes, newest fi
 
 - The MCP server, its reading phase (ADR 0008): `/mcp` inside the API, off until the user turns it on, behind a token of its own stored as its SHA-256, refusing a foreign `Origin`; the `api/mcp` routes of Settings; seven reading tools on the connection active in the app when the user offered it, at the level `read` and never from a production environment; `read_logs` when the user allows it; a record of every call without a body or a secret. Deleting a connection withdraws it (`src/ServiceBusExplorer.Api/Mcp/McpGate.cs#AdmitAsync`, `src/ServiceBusExplorer.Api/Mcp/McpReadTools.cs#McpReadTools`, `src/ServiceBusExplorer.Api/Controllers/McpController.cs#McpController`, [[pages/services/api/mcp-server]]).
 
-- `GET api/connections/status` and the connect answer name the stored connection that is active as `connectionId`, the id the list already answers; there is none after a disconnect, a connect that failed with nothing active, a clear-all, or the deletion of that connection, which leaves the provider connected (`src/ServiceBusExplorer.Api/Controllers/ConnectionsController.cs#_currentConnectionId`, `src/ServiceBusExplorer.Api/Controllers/ConnectionsController.cs#DeleteConnection`, `src/ServiceBusExplorer.Api.Tests/ConnectionLastUsedTests.cs#The_status_names_the_stored_connection_that_is_active_and_names_none_after_a_disconnect`, `src/ServiceBusExplorer.Api.Tests/ConnectionLastUsedTests.cs#Deleting_the_active_connection_leaves_the_status_naming_no_stored_connection`).
+- `GET api/connections/status` and the connect answer name the stored connection that is active as `connectionId`, the id the list already answers; there is none after a disconnect, a connect that failed with nothing active, a clear-all, or the deletion of that connection, which leaves the provider connected (`src/ServiceBusExplorer.Api/Controllers/ConnectionsController.cs#GetStatus`, `src/ServiceBusExplorer.Api/Controllers/ConnectionsController.cs#DeleteConnection`, `src/ServiceBusExplorer.Api.Tests/ConnectionLastUsedTests.cs#The_status_names_the_stored_connection_that_is_active_and_names_none_after_a_disconnect`, `src/ServiceBusExplorer.Api.Tests/ConnectionLastUsedTests.cs#Deleting_the_active_connection_leaves_the_status_naming_no_stored_connection`).
 
 - A second review by Codex found one log call that formatted a broker's error text into its words, readable on the new Logs route; it now logs the reason code, and a test reads every log call of the two projects for an exception's message (`src/ServiceBusExplorer.Api.Tests/RecentLogTests.cs#No_log_call_of_the_application_formats_the_message_of_an_exception_into_its_words`).
 

@@ -8,7 +8,16 @@ public class MonitoringSnapshot
     public DateTimeOffset Timestamp { get; set; }
     public List<MonitoringEntityDto> Queues { get; set; } = [];
     public List<MonitoringSubscriptionDto> Subscriptions { get; set; } = [];
+
+    /// <summary>The provider the counts were read from, so a snapshot of a connection left behind is told from the current one's; never answered.</summary>
+    internal object? Source { get; set; }
+
+    /// <summary>What the broker counted as processed; null when it does not count it, never a zero.</summary>
+    public MonitoringProcessed? Processed { get; set; }
 }
+
+/// <summary>The deliveries the broker counted as acknowledged on every queue since it began counting, and how many per minute now.</summary>
+public sealed record MonitoringProcessed(long Acknowledged, double PerMinute);
 
 /// <summary>
 /// What the snapshot route answers: the latest snapshot, null until a poll has collected one; the time between two

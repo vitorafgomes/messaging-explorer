@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, model, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { EMPTY, catchError, exhaustMap, filter, forkJoin, switchMap, timer } from 'rxjs';
@@ -61,6 +61,8 @@ export class SettingsMcpComponent {
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
 
+  /** Whether the group is open; it starts closed, and Settings keeps it open across launches when the user opened it. */
+  readonly open = model(false);
   readonly state = this.mcp.state;
   readonly absent = this.mcp.absent;
   readonly loadError = signal('');
@@ -148,7 +150,10 @@ export class SettingsMcpComponent {
         this.readConnections();
         this.readActivity();
       },
-      error: error => this.loadError.set(`The MCP server settings could not be read: ${reason(error)}`),
+      error: error => {
+        this.loadError.set(`The MCP server settings could not be read: ${reason(error)}`);
+        this.open.set(true);
+      },
     });
   }
 

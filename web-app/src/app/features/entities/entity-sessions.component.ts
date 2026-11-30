@@ -13,7 +13,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { Subscription, catchError, defer, from, map, mergeMap, of, takeUntil, timer } from 'rxjs';
 import { MessageInfo, SessionDetail, SessionEntity, SessionList } from '../../core/models';
-import { SessionService } from '../../core/services';
+import { SessionService, injectForSelection, injectSelectionData } from '../../core/services';
 import { SessionStateDialogComponent, SessionStateDialogData, SessionStateDialogResult } from './session-state-dialog.component';
 
 type ListState = { status: 'loading' } | { status: 'ready'; list: SessionList; at: Date } | { status: 'failed'; message: string };
@@ -258,7 +258,12 @@ const LISTING_HOLDS_IT = 'The listing is reading this session right now. Try aga
   `]
 })
 export class EntitySessionsComponent {
-  private readonly sessions = inject(SessionService);
+  private readonly sessionsOf = injectForSelection(SessionService);
+  private readonly onConnection = injectSelectionData();
+
+  private get sessions(): SessionService {
+    return this.sessionsOf();
+  }
   private readonly dialog = inject(MatDialog);
   private readonly injector = inject(Injector);
   private readonly editButton = viewChild('editButton', { read: ElementRef<HTMLButtonElement> });
@@ -424,7 +429,7 @@ export class EntitySessionsComponent {
     if (!this.canReview(detail)) return;
     const entity = this.entity();
     const text = this.draft();
-    const data: SessionStateDialogData = { entity, sessionId: detail.sessionId, state: detail.state, newState: text === '' ? null : text };
+    const data: SessionStateDialogData = { entity, sessionId: detail.sessionId, state: detail.state, newState: text === '' ? null : text, ...this.onConnection() };
     this.dialog.open(SessionStateDialogComponent, { data, width: '720px', maxWidth: '95vw' })
       .afterClosed().subscribe((result: SessionStateDialogResult) => {
         const current = this.opened();

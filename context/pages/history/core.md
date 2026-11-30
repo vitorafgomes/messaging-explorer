@@ -2,7 +2,7 @@
 title: "Core history"
 version: "1.2"
 date: 2026-11-13
-updated: 2026-11-16
+updated: 2026-11-25
 changes: "v1.2: 2026-11-16, a RabbitMQ close that throws. v1.1: dated entries above the version notes"
 page_type: reference
 status: active
@@ -15,6 +15,14 @@ reliability: high
 # Core history
 
 What changed when in the project [[pages/services/core|Core]] describes, newest first.
+
+## 2026-11-25
+
+- `ResubmitBatchRequest.Automatic`: whether the automatic resubmit asked for the call. It changes nothing of the resubmit; the Api records such a run apart ([[pages/services/api/history]]).
+
+## 2026-11-24
+
+- A provider says whether its broker counts what was processed: `IProviderCapabilities.SupportsProcessedCounts`, true for RabbitMQ and false for Azure Service Bus, with `IQueueEntity.AcknowledgedMessageCount` and `AcknowledgedPerSecond`, null by default. RabbitMQ fills them from `message_stats.ack` of the queue list it already reads. Before, only the deliver and publish rates were read. Tests: `RabbitMQManagementClientTests.cs`, `RabbitMQProviderCapabilitiesTests.cs`, and one against a real broker in `RabbitMQProviderTests.cs`. [[pages/services/core/public-contract]]
 
 ## 2026-11-20
 

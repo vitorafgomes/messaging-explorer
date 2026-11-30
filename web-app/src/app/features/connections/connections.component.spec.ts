@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { BehaviorSubject, Observable, delay, of, throwError, timer, switchMap } from 'rxjs';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -37,6 +37,10 @@ describe('ConnectionsComponent', () => {
     currentConnectionId: string | null;
     isConnected: boolean;
     currentNamespace?: string;
+    open: ReturnType<typeof signal<{ connectionId: string }[]>>;
+    isOpen: (id: string) => boolean;
+    activate: ReturnType<typeof vi.fn>;
+    disconnectOne: ReturnType<typeof vi.fn>;
   };
   let groupService: ConnectionGroupService;
   const dialogMock = { open: vi.fn() };
@@ -47,7 +51,11 @@ describe('ConnectionsComponent', () => {
       getConnections: vi.fn().mockReturnValue(later([])),
       connectionStatus$: new BehaviorSubject<any>({ connected: false }),
       currentConnectionId: null,
-      isConnected: false
+      isConnected: false,
+      open: signal<{ connectionId: string }[]>([]),
+      isOpen: (id: string) => connectionServiceMock.open().some(o => o.connectionId === id),
+      activate: vi.fn(() => of({ connected: true })),
+      disconnectOne: vi.fn(() => of({}))
     };
 
     TestBed.configureTestingModule({
@@ -266,6 +274,69 @@ describe('ConnectionsComponent', () => {
     it('a file that could not be written says why, as the desktop app worded it', async () => {
       expect((await exportWith({ status: 'error', message: 'The file could not be written (EACCES).' })).said)
         .toEqual(['The export was not saved. The file could not be written (EACCES).']);
+    });
+  });
+
+  describe('several connections open at the same time', () => {
+    const two = () => {
+      connectionServiceMock.getConnections.mockReturnValue(later([
+        connection({ id: 'c1', name: 'orders-prod' }), connection({ id: 'c2', name: 'orders-dev' }), connection({ id: 'c3', name: 'orders-test' })
+      ]));
+      connectionServiceMock.currentConnectionId = 'c1';
+      connectionServiceMock.isConnected = true;
+      connectionServiceMock.open.set([{ connectionId: 'c1' }, { connectionId: 'c2' }]);
+    };
+    const cards = (element: HTMLElement) => Array.from(element.querySelectorAll('li.connection-card'));
+    const named = (element: HTMLElement, name: string) => cards(element).find(card => card.querySelector('.connection-name')?.textContent?.trim() === name)!;
+    const labels = (card: Element) => Array.from(card.querySelectorAll('.row-actions a, .row-actions button')).map(b => b.getAttribute('aria-label') ?? b.textContent?.replace(/^(power|edit|delete)/, '').trim());
+
+    it('every open connection is marked Connected and offers Open entities and its own Disconnect; the others offer Connect', async () => {
+      two();
+      const { element } = await render();
+
+      expect(cards(element).filter(card => card.querySelector('.connected-chip')).map(card => card.querySelector('.connection-name')?.textContent?.trim())).toStrictEqual(['orders-prod', 'orders-dev']);
+      expect(labels(named(element, 'orders-prod')).slice(0, 2)).toStrictEqual(['Open entities', 'Disconnect from orders-prod']);
+      expect(labels(named(element, 'orders-dev')).slice(0, 2)).toStrictEqual(['Open entities', 'Disconnect from orders-dev']);
+      expect(labels(named(element, 'orders-test'))[0]).toBe('Connect to orders-test');
+      expect(element.querySelector('.summary')?.textContent).toContain('2 are connected at the same time.');
+      expect(element.querySelector('.summary')?.textContent).not.toContain('One connection is active at a time');
+    });
+
+    it('with one connection open the summary says one is connected, and with none it says nothing of it', async () => {
+      two();
+      connectionServiceMock.open.set([{ connectionId: 'c1' }]);
+      const one = await render();
+      expect(one.element.querySelector('.summary')?.textContent).toContain('1 is connected.');
+
+      connectionServiceMock.open.set([]);
+      connectionServiceMock.currentConnectionId = null;
+      connectionServiceMock.isConnected = false;
+      connectionServiceMock.connectionStatus$.next({ connected: false });
+      one.fixture.detectChanges();
+      expect(one.element.querySelector('.summary')?.textContent).not.toContain('connected');
+    });
+
+    it('Disconnect closes that connection only', async () => {
+      two();
+      const { element } = await render();
+
+      named(element, 'orders-dev').querySelector<HTMLButtonElement>('[aria-label="Disconnect from orders-dev"]')!.click();
+
+      expect(connectionServiceMock.disconnectOne.mock.calls).toStrictEqual([['c2']]);
+    });
+
+    it('Open entities on an open connection that is not the active one makes it the active one first, and closes none', async () => {
+      two();
+      const { element } = await render();
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+      const open = Array.from(named(element, 'orders-dev').querySelectorAll<HTMLButtonElement>('.row-actions button')).find(b => b.textContent?.trim() === 'Open entities')!;
+      open.click();
+
+      expect(connectionServiceMock.activate.mock.calls).toStrictEqual([['c2']]);
+      expect(navigate).toHaveBeenCalledWith(['/entities']);
+      expect(connectionServiceMock.disconnectOne).not.toHaveBeenCalled();
+      expect(named(element, 'orders-prod').querySelector('a')?.getAttribute('href'), 'the active one keeps its link').toBe('/entities');
     });
   });
 

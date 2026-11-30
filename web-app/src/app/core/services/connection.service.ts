@@ -1,5 +1,5 @@
-import { Injectable, inject } from '@angular/core';
-import { Observable, BehaviorSubject, Subject, from, throwError } from 'rxjs';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable, BehaviorSubject, Subject, from, of, throwError } from 'rxjs';
 import { catchError, map, switchMap, tap } from 'rxjs/operators';
 import { ApiService } from './api.service';
 import { apiPath } from './api-path';
@@ -58,6 +58,14 @@ export interface TestConnectionRequest {
 const withProviderType = (connection: ServiceBusConnection): ServiceBusConnection =>
   ({ ...connection, providerType: toProviderType(connection.providerType) });
 
+/** One connection the API holds open. */
+export interface OpenConnection {
+  connectionId: string | null;
+  target: string;
+  providerType: string;
+  active: boolean;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -70,9 +78,34 @@ export class ConnectionService {
   currentConnectionId: string | null = null;
 
   private beforeSwitch: () => Promise<void> = () => Promise.resolve();
+  private beforeClose: (connectionId: string | null) => Promise<void> = () => Promise.resolve();
+
+  /** The connections the API holds open, as last read; more than one can be open at the same time. */
+  readonly open = signal<OpenConnection[]>([]);
 
   constructor() {
     this.refreshStatus();
+    this.refreshOpen();
+  }
+
+  /** Whether a stored connection is open now, as last read. */
+  isOpen(connectionId: string): boolean {
+    return this.open().some(o => o.connectionId === connectionId);
+  }
+
+  /** Reads which connections are open again; a read that fails keeps the list it had. */
+  refreshOpen(): void {
+    this.getOpenConnections().subscribe({ next: open => this.open.set(open), error: () => undefined });
+  }
+
+  /** What the broker of one open connection can do, as that connection reports it. */
+  getOpenCapabilities(connectionId: string): Observable<ProviderCapabilities> {
+    return this.api.get<ProviderCapabilities>(apiPath`connections/${connectionId}/capabilities`);
+  }
+
+  /** The connections the API holds open, each with its broker; more than one once several can be open. */
+  getOpenConnections(): Observable<OpenConnection[]> {
+    return this.api.get<{ connections: OpenConnection[] }>('connections/open').pipe(map(answer => answer.connections ?? []));
   }
 
   getConnections(): Observable<ServiceBusConnection[]> {
@@ -168,21 +201,82 @@ export class ConnectionService {
     );
   }
 
+  /**
+   * Registers what must end before one connection is closed while others stay open: it is given the id of the
+   * connection about to close, and the request waits for it. It is given null before another connection becomes the
+   * active one while the active one has no stored id, for what runs on no named connection.
+   */
+  onBeforeClose(hook: (connectionId: string | null) => Promise<void>): void {
+    this.beforeClose = hook;
+  }
+
+  /** What runs on no named connection follows the active broker, so it ends before the active broker changes. */
+  private afterUnnamedEnds<T>(request: () => Observable<T>): Observable<T> {
+    return this.currentConnectionId ? request() : from(this.beforeClose(null)).pipe(switchMap(request));
+  }
+
+  /**
+   * Opens a stored connection and makes it the active one. The connections already open stay open, so no run of a
+   * named connection is stopped first; the status it publishes says so in `othersKept`.
+   */
   connect(id: string): Observable<ConnectionStatus> {
-    return this.afterSwitchHook(() => this.api.post<ConnectionStatus>(apiPath`connections/${id}/connect`, {})).pipe(
+    return this.afterUnnamedEnds(() => this.api.post<ConnectionStatus>(`${apiPath`connections/${id}/connect`}?keepOthers=true`, {})).pipe(
+      catchError(error => {
+        this.readStatus(true).subscribe({ error: () => undefined });
+        this.refreshOpen();
+        return throwError(() => error);
+      }),
       tap(status => {
         this.currentConnectionId = status.connected ? id : null;
-        this.connectionStatusSubject.next(status);
+        this.connectionStatusSubject.next({ ...status, othersKept: true });
+        this.refreshOpen();
       })
     );
   }
 
-  disconnect(): Observable<ConnectionStatus> {
-    return this.afterSwitchHook(() => this.api.post<ConnectionStatus>('connections/disconnect', {})).pipe(
+  /** Makes another open connection the active one. Nothing is closed and no run of a named connection is stopped. */
+  activate(id: string): Observable<ConnectionStatus> {
+    return this.afterUnnamedEnds(() => this.api.post<ConnectionStatus>(apiPath`connections/${id}/activate`, {})).pipe(
       tap(status => {
+        this.currentConnectionId = status.connected ? id : null;
+        this.connectionStatusSubject.next({ ...status, othersKept: true });
+        this.refreshOpen();
+      })
+    );
+  }
+
+  /**
+   * Closes the active connection. When another stays open the API makes it the active one, its status is read, and
+   * only what runs on the closed one ends first; otherwise everything that runs ends first.
+   */
+  disconnect(): Observable<ConnectionStatus> {
+    const closing = this.currentConnectionId;
+    const othersStay = !!closing && this.open().some(o => !!o.connectionId && o.connectionId !== closing);
+    const request = () => this.api.post<ConnectionStatus>('connections/disconnect', {});
+    const sent = othersStay
+      ? from(this.beforeClose(closing)).pipe(switchMap(request), catchError(error => {
+          this.readStatus(true).subscribe({ error: () => undefined });
+          return throwError(() => error);
+        }))
+      : this.afterSwitchHook(request);
+    return sent.pipe(
+      switchMap(status => status.connected ? this.readStatus(othersStay) : of(status).pipe(tap(() => {
         this.currentConnectionId = null;
         this.connectionStatusSubject.next(status);
-      })
+      }))),
+      tap(() => this.refreshOpen())
+    );
+  }
+
+  /**
+   * Closes one open connection and leaves the others. The active one goes the way of {@link disconnect}; another
+   * ends what runs on it first, and the active connection and its status stay as they are.
+   */
+  disconnectOne(id: string): Observable<unknown> {
+    if (id === this.currentConnectionId) return this.disconnect();
+    return from(this.beforeClose(id)).pipe(
+      switchMap(() => this.api.post<unknown>(apiPath`connections/${id}/disconnect`, {})),
+      tap({ next: () => this.refreshOpen(), error: () => this.refreshOpen() })
     );
   }
 
@@ -207,8 +301,9 @@ export class ConnectionService {
   /**
    * Reads the status from the API and publishes it, with the same rule as {@link refreshStatus};
    * when the API is connected and names the stored connection that is active, that id is taken.
+   * `othersKept` marks a read after something that closed no connection, such as a connect that failed.
    */
-  readStatus(): Observable<ConnectionStatus> {
+  readStatus(othersKept = false): Observable<ConnectionStatus> {
     const connectedTarget = this.connectionStatusSubject.value.namespace;
     return this.api.get<ConnectionStatus>('connections/status').pipe(tap(status => {
       if (status.connected && status.connectionId) {
@@ -216,7 +311,7 @@ export class ConnectionService {
       } else if (!status.connected || status.namespace !== connectedTarget) {
         this.currentConnectionId = null;
       }
-      this.connectionStatusSubject.next(status);
+      this.connectionStatusSubject.next(othersKept ? { ...status, othersKept: true } : status);
     }));
   }
 

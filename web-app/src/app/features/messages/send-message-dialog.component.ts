@@ -11,7 +11,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { finalize } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { QueueService, TopicService, MessageTemplateService } from '../../core/services';
+import { QueueService, TopicService, MessageTemplateService, injectFor } from '../../core/services';
 import { ProviderService } from '../../core/services/provider.service';
 import { SendMessageRequest, MessageTemplate, BodyEncoding } from '../../core/models';
 import { isBase64 } from '../../shared/message-body';
@@ -42,6 +42,8 @@ export interface SendMessageDialogData {
     replyTo?: string;
     applicationProperties?: Record<string, any>;
   };
+  /** The open connection the entity belongs to; absent for the connection active as the dialog opens. */
+  connectionId?: string | null;
 }
 
 @Component({
@@ -292,8 +294,8 @@ export class SendMessageDialogComponent {
   readonly context = connectionContext();
   data = inject<SendMessageDialogData>(MAT_DIALOG_DATA);
   private dialogRef = inject(MatDialogRef<SendMessageDialogComponent>);
-  private queueService = inject(QueueService);
-  private topicService = inject(TopicService);
+  private queueService = injectFor(QueueService);
+  private topicService = injectFor(TopicService);
   private snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
   private templateService = inject(MessageTemplateService);

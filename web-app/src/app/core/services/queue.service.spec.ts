@@ -63,6 +63,18 @@ describe('QueueService', () => {
     });
   });
 
+  it('a resubmit the automatic run asks for says so in its body, and one a person asks for carries no such member', () => {
+    service.resubmitDeadLetterMessages('orders', [1], false, true).subscribe();
+    service.resubmitTransferDeadLetterMessages('orders', [2], true, true).subscribe();
+    service.resubmitDeadLetterMessages('orders', [3]).subscribe();
+
+    expect(apiPost.mock.calls).toEqual([
+      ['queues/orders/deadletter/resubmit-batch', { sequenceNumbers: [1], newMessageIdOnDuplicateDetection: false, automatic: true }],
+      ['queues/orders/transferdeadletter/resubmit-batch', { sequenceNumbers: [2], newMessageIdOnDuplicateDetection: true, automatic: true }],
+      ['queues/orders/deadletter/resubmit-batch', { sequenceNumbers: [3], newMessageIdOnDuplicateDetection: false }],
+    ]);
+  });
+
   describe('the transfer dead-letter queue of a queue is reached through its own routes', () => {
     it('peek, delete and resubmit go to api/queues/{name}/transferdeadletter with the dead-letter bodies, the name as one segment', () => {
       service.peekTransferDeadLetterMessages('a/b', 5).subscribe();

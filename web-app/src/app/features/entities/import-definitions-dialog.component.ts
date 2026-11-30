@@ -8,7 +8,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Subscription } from 'rxjs';
 import { DefinitionImportItem, DefinitionsImportResult, EntityDefinitionsDocument } from '../../core/models';
-import { ConnectionService, DefinitionsService, EntitySelectionService, countDefinitions, describeCounts } from '../../core/services';
+import { ConnectionService, DefinitionsService, EntitySelectionService, countDefinitions, describeCounts, injectFor } from '../../core/services';
 import { connectionContext } from './connection-context';
 import { EnvironmentLineComponent } from '../../shared/environment-line.component';
 
@@ -210,7 +210,7 @@ function readText(file: File): Promise<string> {
   `]
 })
 export class ImportDefinitionsDialogComponent implements OnDestroy {
-  private readonly definitions = inject(DefinitionsService);
+  private readonly definitions = injectFor(DefinitionsService);
   private readonly selection = inject(EntitySelectionService);
   private readonly dialogRef = inject(MatDialogRef<ImportDefinitionsDialogComponent>);
 

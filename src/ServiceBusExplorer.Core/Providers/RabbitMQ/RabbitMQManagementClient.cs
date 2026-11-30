@@ -573,6 +573,8 @@ public class RabbitMQManagementClient : IDisposable
             // Rate statistics
             MessageRateDeliver = response.MessageStats?.DeliverDetails?.Rate ?? 0,
             MessageRatePublish = response.MessageStats?.PublishDetails?.Rate ?? 0,
+            AcknowledgedMessageCount = response.MessageStats?.Ack ?? 0,
+            AcknowledgedPerSecond = response.MessageStats?.AckDetails?.Rate ?? 0,
 
             // Arguments
             Arguments = response.Arguments ?? new Dictionary<string, object>(),
@@ -947,6 +949,12 @@ internal class MessageStats
 
     [JsonPropertyName("publish_details")]
     public RateDetails? PublishDetails { get; set; }
+
+    [JsonPropertyName("ack")]
+    public long? Ack { get; set; }
+
+    [JsonPropertyName("ack_details")]
+    public RateDetails? AckDetails { get; set; }
 }
 
 /// <summary>

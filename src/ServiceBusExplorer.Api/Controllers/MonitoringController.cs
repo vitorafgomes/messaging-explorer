@@ -1,3 +1,4 @@
+using ServiceBusExplorer.Api.Connections;
 using Microsoft.AspNetCore.Mvc;
 using ServiceBusExplorer.Api.Monitoring;
 
@@ -23,9 +24,9 @@ public class MonitoringController : ControllerBase
     {
         return Ok(new MonitoringStatus
         {
-            Snapshot = _store.GetLatest(),
+            Snapshot = _store.GetLatest(RequestConnection.Of(HttpContext, ConnectionsController.Registry).Provider),
             PollIntervalSeconds = (int)MonitoringBackgroundService.ReadInterval(_configuration).TotalSeconds,
-            LastPollFailedAt = _store.LastFailureAt
+            LastPollFailedAt = _store.LastFailureAtOf(RequestConnection.Of(HttpContext, ConnectionsController.Registry).Provider)
         });
     }
 
@@ -35,7 +36,7 @@ public class MonitoringController : ControllerBase
         if (count < 1) count = 1;
         if (count > 120) count = 120;
 
-        var history = _store.GetHistory(count);
+        var history = _store.GetHistory(RequestConnection.Of(HttpContext, ConnectionsController.Registry).Provider, count);
         return Ok(history);
     }
 
@@ -51,7 +52,7 @@ public class MonitoringController : ControllerBase
         if (!isQueue && !isSubscription)
             return BadRequest(new { message = "Name either a queue, or a topic and one of its subscriptions." });
 
-        var provider = ConnectionsController.GetCurrentProvider();
+        var provider = RequestConnection.Of(HttpContext, ConnectionsController.Registry).Provider;
         if (provider == null)
             return BadRequest(new { message = "No messaging provider connected. Please connect to a provider first." });
 

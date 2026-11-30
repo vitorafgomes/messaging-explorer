@@ -1,3 +1,4 @@
+import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
 import { TreeDataBuilderService } from './tree-data-builder.service';
@@ -5,6 +6,13 @@ import { QueueService } from './queue.service';
 import { TopicService } from './topic.service';
 import { LoggerService } from './logger.service';
 import { DeadLetterNotificationService } from './dead-letter-notification.service';
+import { ConnectionService } from './connection.service';
+
+let connections: { open: ReturnType<typeof signal<{ connectionId: string | null }[]>>; currentConnectionId: string | null };
+beforeEach(() => {
+  connections = { open: signal([{ connectionId: 'c-prod' }, { connectionId: 'c-dev' }]), currentConnectionId: 'c-prod' };
+  TestBed.overrideProvider(ConnectionService, { useValue: connections });
+});
 
 describe('TreeDataBuilderService remembers the names of the tree it built last', () => {
   it('before a tree is built nothing is loaded; after, the queue and topic names are', () => {
@@ -219,6 +227,7 @@ describe('TreeDataBuilderService shows the queues and topics before the subscrip
     expect(builder.readingSubscriptions()).toBe(false);
     expect(builder.wholeCounts()).toStrictEqual({ queues: 1, topics: 2, subscriptions: 2 });
     expect(updated).toHaveBeenCalledTimes(1);
+    expect(updated.mock.calls[0][1], 'the queues go to the bell with the subscriptions').toStrictEqual([{ name: 'orders' }]);
   });
 
   it('at most 6 topics are asked for their subscriptions at the same time, however many there are', () => {
@@ -238,5 +247,204 @@ describe('TreeDataBuilderService shows the queues and topics before the subscrip
     expect(trees.length).toBe(1);
     expect(getSubscriptions).not.toHaveBeenCalled();
     expect(builder.readingSubscriptions()).toBe(false);
+  });
+});
+
+describe('TreeDataBuilderService builds the tree of one open connection among several', () => {
+  function builder() {
+    const updated = vi.fn();
+    const service = (name: string) => ({
+      getQueues: vi.fn(() => of([{ name: `${name}-queue` }])),
+      getTopics: vi.fn(() => of([{ name: 'events', subscriptionCount: 1 }])),
+      getSubscriptions: vi.fn(() => of([{ name: `${name}-audit`, deadLetterMessageCount: 2 }]))
+    });
+    const active = service('active');
+    const named: Record<string, ReturnType<typeof service>> = {};
+    const on = vi.fn((id: string) => (named[id] ??= service(id)));
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: QueueService, useValue: { ...active, on } },
+        { provide: TopicService, useValue: { ...active, on } },
+        { provide: LoggerService, useValue: { log: () => undefined, error: () => undefined } },
+        { provide: DeadLetterNotificationService, useValue: { updateFromSubscriptions: updated } }
+      ]
+    });
+    return { builder: TestBed.inject(TreeDataBuilderService), active, named, updated };
+  }
+  const names = (tree: any[]) => tree.flatMap(c => (c.children ?? []).flatMap((n: any) => [n.name, ...(n.children ?? []).map((s: any) => s.name)]));
+  const everyNode = (tree: any[]) => tree.flatMap(c => [c, ...(c.children ?? []), ...(c.children ?? []).flatMap((n: any) => n.children ?? [])]);
+
+  it('every read names that connection, every node carries it, and nothing is read from the connection the app works on', () => {
+    const { builder: service, active, named } = builder();
+    let tree: any[] = [];
+
+    service.buildTree('c-dev', () => false).subscribe(t => tree = t);
+
+    expect(names(tree)).toStrictEqual(['c-dev-queue', 'events', 'c-dev-audit']);
+    expect(everyNode(tree).map(n => n.connectionId)).toStrictEqual(['c-dev', 'c-dev', 'c-dev', 'c-dev', 'c-dev']);
+    expect(named['c-dev'].getQueues).toHaveBeenCalledTimes(1);
+    for (const read of [active.getQueues, active.getTopics, active.getSubscriptions]) expect(read).not.toHaveBeenCalled();
+  });
+
+  it('the subscriptions of a connection that is not the active one stay out of the bell, and those of the active one feed it', () => {
+    const { builder: service, updated } = builder();
+
+    service.buildTree('c-dev', () => false).subscribe();
+    expect(updated).not.toHaveBeenCalled();
+
+    service.buildTree('c-prod', () => true).subscribe();
+    expect(updated).toHaveBeenCalledTimes(1);
+  });
+
+  it('a connection that stops being the active one while its subscriptions are read does not feed the bell with them', () => {
+    const { builder: service, named, updated } = builder();
+    service.buildTree('c-prod', () => true).subscribe();
+    updated.mockClear();
+    const pending = new Subject<unknown[]>();
+    named['c-prod'].getSubscriptions.mockReturnValue(pending as never);
+    let active = true;
+    service.buildTree('c-prod', () => active).subscribe();
+
+    active = false;
+    pending.next([{ name: 'audit', deadLetterMessageCount: 9 }]);
+    pending.complete();
+
+    expect(updated, 'its alerts would be shown as those of the connection that is active now').not.toHaveBeenCalled();
+  });
+
+  it('the trees of two connections are kept apart: the names and the counts asked for one are its own', () => {
+    const { builder: service } = builder();
+    service.buildTree('c-dev', () => false).subscribe();
+    service.buildTree('c-prod', () => true).subscribe();
+
+    expect(service.loadedNames('c-dev').queues).toStrictEqual(['c-dev-queue']);
+    expect(service.loadedNames('c-prod').queues).toStrictEqual(['c-prod-queue']);
+    expect(service.wholeCounts('c-dev')).toStrictEqual({ queues: 1, topics: 1, subscriptions: 1 });
+  });
+
+  it('the subscriptions of a topic opened later are read from the connection of that topic and carry it', () => {
+    const { builder: service, active, named } = builder();
+    let tree: any[] = [];
+    service.buildTree('c-dev', () => false).subscribe(t => tree = t);
+    const topic = tree.find(c => c.id === 'category-topics').children[0];
+    named['c-dev'].getSubscriptions.mockClear();
+    let read: any[] = [];
+
+    service.loadSubscriptions(topic).subscribe(s => read = s);
+
+    expect(read.map(s => [s.name, s.connectionId])).toStrictEqual([['c-dev-audit', 'c-dev']]);
+    expect(named['c-dev'].getSubscriptions).toHaveBeenCalledTimes(1);
+    expect(active.getSubscriptions).not.toHaveBeenCalled();
+  });
+
+  it('what reads the counts of a connection follows the tree built for it later', () => {
+    const { builder: service } = builder();
+    const queues = computed(() => service.loadedCounts('c-dev').queues);
+    expect(queues()).toBe(0);
+
+    service.buildTree('c-dev', () => false).subscribe();
+
+    expect(queues()).toBe(1);
+  });
+
+  it('one connection whose lists fail fails its own tree and leaves the tree of another as it was', () => {
+    const { builder: service, named } = builder();
+    service.buildTree('c-prod', () => true).subscribe();
+    service.buildTree('c-dev', () => false).subscribe();
+    named['c-dev'].getQueues.mockReturnValue(throwError(() => new Error('503')));
+    let failed = false;
+
+    service.buildTree('c-dev', () => false).subscribe({ error: () => failed = true });
+
+    expect(failed).toBe(true);
+    expect(service.wholeCounts('c-dev'), 'a failed build is not counted as whole').toBeNull();
+    expect(service.wholeCounts('c-prod')).toStrictEqual({ queues: 1, topics: 1, subscriptions: 1 });
+  });
+});
+
+describe('TreeDataBuilderService keeps the tree it read for a connection, for a screen that comes back to it', () => {
+  function builder() {
+    const subscriptions = { answer: (): unknown => of([{ name: 'audit' }]) };
+    const service = (name: string) => ({
+      getQueues: vi.fn(() => of([{ name: `${name}-queue` }])),
+      getTopics: vi.fn(() => of([{ name: 'events', subscriptionCount: 1 }])),
+      getSubscriptions: vi.fn(() => subscriptions.answer())
+    });
+    const active = service('active');
+    const on = vi.fn((id: string) => service(id));
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: QueueService, useValue: { ...active, on } },
+        { provide: TopicService, useValue: { ...active, on } },
+        { provide: LoggerService, useValue: { log: () => undefined, error: () => undefined } },
+        { provide: DeadLetterNotificationService, useValue: { updateFromSubscriptions: () => undefined } }
+      ]
+    });
+    return { builder: TestBed.inject(TreeDataBuilderService), connections, subscriptions };
+  }
+  const queues = (tree: any[] | null) => tree?.find(c => c.id === 'category-queues')?.children.map((n: any) => n.name) ?? null;
+
+  it('gives the whole tree read last for that connection, and nothing for a connection not read yet', () => {
+    const { builder: service } = builder();
+    expect(service.keptTree('c-dev'), 'nothing before a read').toBeNull();
+
+    service.buildTree('c-dev', () => false).subscribe();
+
+    expect(queues(service.keptTree('c-dev', false))).toStrictEqual(['c-dev-queue']);
+    expect(service.keptTree('c-prod', false), 'the tree of one connection is never given for another').toBeNull();
+  });
+
+  it('the tree that names no connection is given only while the connection it was read from is the one the app works on', () => {
+    const { builder: service, connections } = builder();
+    service.buildTree().subscribe();
+    expect(queues(service.keptTree(undefined, true))).toStrictEqual(['active-queue']);
+
+    connections.currentConnectionId = 'c-dev';
+    expect(service.keptTree(), 'read from c-prod, so not the tree of c-dev').toBeNull();
+    connections.currentConnectionId = null;
+    expect(service.keptTree(), 'a connection with no id is always read').toBeNull();
+  });
+
+  it('a tree still being read, or one that missed the subscriptions of a topic, is not given: the screen reads it', () => {
+    const { builder: service, subscriptions } = builder();
+    const pending = new Subject<unknown[]>();
+    subscriptions.answer = () => pending;
+    service.buildTree('c-dev', () => false).subscribe();
+    expect(service.keptTree('c-dev', false), 'still reading the subscriptions').toBeNull();
+
+    subscriptions.answer = () => throwError(() => new Error('503'));
+    service.buildTree('c-dev', () => false).subscribe();
+    expect(service.keptTree('c-dev', false), 'a topic could not be read').toBeNull();
+  });
+
+  it('for the connection the app works on, the kept tree is given only when it was the last to feed the bell: otherwise the bell and the counts are those of another broker', () => {
+    const { builder: service } = builder();
+    service.buildTree('c-dev', () => false).subscribe();
+    service.buildTree('c-prod', () => true).subscribe();
+
+    expect(queues(service.keptTree('c-dev', false)), 'not the active one: given').toStrictEqual(['c-dev-queue']);
+    expect(service.keptTree('c-dev', true), 'c-dev became the active one while its tree had fed no bell: read again').toBeNull();
+    expect(queues(service.keptTree('c-prod', true)), 'c-prod fed the bell last').toStrictEqual(['c-prod-queue']);
+
+    service.buildTree('c-dev', () => true).subscribe();
+    expect(service.keptTree('c-prod', true), 'the bell now holds c-dev').toBeNull();
+    expect(queues(service.keptTree('c-dev', true))).toStrictEqual(['c-dev-queue']);
+  });
+
+  it('a connection that is closed loses its tree, so opening it again reads the broker', () => {
+    const { builder: service, connections } = builder();
+    service.buildTree('c-dev', () => false).subscribe();
+    service.buildTree().subscribe();
+
+    connections.open.set([{ connectionId: 'c-prod' }]);
+    TestBed.tick();
+    expect(service.keptTree('c-dev', false)).toBeNull();
+    expect(queues(service.keptTree()), 'the one still open keeps its tree').toStrictEqual(['active-queue']);
+
+    connections.open.set([]);
+    TestBed.tick();
+    connections.open.set([{ connectionId: 'c-prod' }]);
+    TestBed.tick();
+    expect(service.keptTree(), 'closed and opened again').toBeNull();
   });
 });

@@ -16,4 +16,10 @@ public class ResubmitBatchRequest
     /// sent or removed.
     /// </summary>
     public bool NewMessageIdOnDuplicateDetection { get; set; }
+
+    /// <summary>
+    /// Whether the automatic resubmit of a whole dead-letter queue asked for this call. It changes nothing of the
+    /// resubmit; the record of what the app did names such a run apart.
+    /// </summary>
+    public bool Automatic { get; set; }
 }

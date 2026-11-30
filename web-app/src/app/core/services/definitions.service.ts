@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiService } from './api.service';
+import { ApiCalls, ApiService, onConnection } from './api.service';
 import { DefinitionCounts, DefinitionsImportResult, EntityDefinitionsDocument, NamespaceInfo } from '../models';
 
 /**
@@ -11,7 +11,13 @@ import { DefinitionCounts, DefinitionsImportResult, EntityDefinitionsDocument, N
   providedIn: 'root'
 })
 export class DefinitionsService {
-  private api = inject(ApiService);
+  private readonly root = inject(ApiService);
+  private readonly api: ApiCalls = this.root;
+
+  /** The same calls, sent to one open connection instead of the active one. */
+  on(connectionId: string): this {
+    return onConnection(this, this.root, connectionId);
+  }
 
   /** The namespace's tier, units, alias, times and largest message; unsubscribing cancels the read. */
   properties(): Observable<NamespaceInfo> {

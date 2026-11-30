@@ -113,6 +113,13 @@ public interface IProviderCapabilities
     bool SupportsMessageCounts { get; }
 
     /// <summary>
+    /// Indicates whether the broker counts how many deliveries were acknowledged, per queue.
+    /// For RabbitMQ: true, from the statistics of the management plugin.
+    /// For Azure Service Bus: false; it gives them through Azure Monitor, which a connection may not carry.
+    /// </summary>
+    bool SupportsProcessedCounts { get; }
+
+    /// <summary>
     /// Indicates whether the provider can peek, search, delete and resubmit the messages of the transfer
     /// dead-letter queue, where the broker puts the messages it could not forward to another entity.
     /// For Azure Service Bus: true.

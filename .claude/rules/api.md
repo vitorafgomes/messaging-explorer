@@ -35,7 +35,7 @@ A change never adds a gap and never widens one.
 ## Hot spots
 
 - `src/ServiceBusExplorer.Api/Program.cs#FileWorkspaceManager` - the auth middleware; hand-rolled, ordering relative to `MapGet("/health")` and CORS matters.
-- `src/ServiceBusExplorer.Api/Controllers/ConnectionsController.cs#_currentProvider` - the static provider slot and `SetCurrentProviderAsync` (`:59`).
+- `src/ServiceBusExplorer.Api/Connections/ProviderRegistry.cs#ProviderRegistry` - the registry of open providers and which is active; `src/ServiceBusExplorer.Api/Controllers/ConnectionsController.cs#Registry` holds the one of the process.
 - `src/ServiceBusExplorer.Api/Controllers/ConnectionsController.cs#SaveConnection` - `SaveConnection` merge logic and the metadata-only shortcut.
 - `src/ServiceBusExplorer.Api/Controllers/ConnectionsController.cs#ImportFullConfiguration` - `clear-all`.
 - `src/ServiceBusExplorer.Api/Controllers/QueuesController.cs#ResubmitDeadLetterMessage` and `src/ServiceBusExplorer.Api/Controllers/TopicsController.cs#ResubmitDeadLetterMessage` - batch DLQ resubmit entry points; queue and topic copies are hand-duplicated, so a change must be made twice.

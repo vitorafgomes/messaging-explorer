@@ -59,10 +59,16 @@ export async function shoot(page: Page, name: string): Promise<void> {
   await setDark(page, false);
 }
 
-/** A queue or topic row of the entities tree, by its exact name; a subscription row under a topic is not one. */
-export const treeNode = (page: Page, name: string) =>
-  page.locator('xpath=//*[contains(@class, "tree-node")][not(ancestor::*[contains(@class, "tree-children")])]',
-    { has: page.locator('.node-name', { hasText: new RegExp(`^${name.replace(/\./g, '\\.')}$`) }) });
+/** The side of Entities a test acts on: the block of the connection the app works on when several are open, else the one tree. */
+const side = (page: Page) => page.locator('.block.working').or(page.locator('app-connection-blocks:not(:has(.block))'));
+
+/** A queue or topic row of a tree, by its exact name; a subscription row under a topic is not one. */
+export const treeNodeIn = (within: import('@playwright/test').Locator, name: string) =>
+  within.locator('xpath=.//*[contains(@class, "tree-node")][not(ancestor::*[contains(@class, "tree-children")])]',
+    { has: within.page().locator('.node-name', { hasText: new RegExp(`^${name.replace(/\./g, '\\.')}$`) }) });
+
+/** A queue or topic row of the entities tree of the connection the app works on, by its exact name. */
+export const treeNode = (page: Page, name: string) => treeNodeIn(side(page), name);
 
 /** Selects a subscription of a topic in the entities tree, opening the topic first when it is closed. */
 export async function openSubscription(page: Page, topic: string, subscription: string): Promise<void> {

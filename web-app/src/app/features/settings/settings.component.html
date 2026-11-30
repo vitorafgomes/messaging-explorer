@@ -24,9 +24,10 @@
 
   <section class="group" aria-labelledby="updates-heading">
     <div class="group-head">
-      <h2 id="updates-heading">Updates</h2>
+      <h2 id="updates-heading"><button type="button" class="group-name" [attr.aria-expanded]="isOpen('updates')" (click)="setOpen('updates', !isOpen('updates'))">Updates<svg class="chevron" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" [style.transform]="isOpen('updates') ? null : 'rotate(-90deg)'"><path d="M6 9l6 6 6-6"></path></svg></button></h2>
       <p class="note">Nothing downloads or installs without a click.</p>
     </div>
+    @if (isOpen('updates')) {
     <div class="group-body">
       <div class="setting-row">
         <span class="row-label">Current version</span>
@@ -293,13 +294,15 @@
         </div>
       }
     </div>
+    }
   </section>
 
   <section class="group" aria-labelledby="data-heading">
     <div class="group-head">
-      <h2 id="data-heading">Data</h2>
+      <h2 id="data-heading"><button type="button" class="group-name" [attr.aria-expanded]="isOpen('data')" (click)="setOpen('data', !isOpen('data'))">Data<svg class="chevron" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" [style.transform]="isOpen('data') ? null : 'rotate(-90deg)'"><path d="M6 9l6 6 6-6"></path></svg></button></h2>
       <p class="note">Everything the app saves is on this computer.</p>
     </div>
+    @if (isOpen('data')) {
     <div class="group-body">
       <div class="setting-row">
         <span class="row-label">Connections file</span>
@@ -323,12 +326,13 @@
         <a mat-stroked-button routerLink="/connections"><mat-icon aria-hidden="true">upload</mat-icon>Import</a>
         <span class="muted">An export masks the secrets unless you ask for them.</span>
       </div>
+      <app-settings-history />
       <div class="danger-zone">
         <h3><mat-icon aria-hidden="true">warning</mat-icon>Danger zone</h3>
         <div class="danger-row">
           <div class="danger-text">
             <div class="strong">Clear all data</div>
-            <div class="muted">Deletes every saved connection, client and environment from this computer. No broker is touched. It cannot be undone.</div>
+            <div class="muted">Deletes every saved connection, client and environment, and the Monitoring history, from this computer. No broker is touched. It cannot be undone.</div>
           </div>
           <button mat-stroked-button type="button" class="danger-button" (click)="openClearAllData()">
             <mat-icon>delete_forever</mat-icon>Clear all data
@@ -336,14 +340,18 @@
         </div>
       </div>
     </div>
+    }
   </section>
 
-  <app-settings-mcp />
+  <app-settings-mcp [open]="isOpen('mcp')" (openChange)="setOpen('mcp', $event)" />
+
+  <app-settings-local-brokers [open]="isOpen('brokers')" (openChange)="setOpen('brokers', $event)" />
 
   <section class="group" aria-labelledby="developer-heading">
     <div class="group-head">
-      <h2 id="developer-heading">Developer</h2>
+      <h2 id="developer-heading"><button type="button" class="group-name" [attr.aria-expanded]="isOpen('developer')" (click)="setOpen('developer', !isOpen('developer'))">Developer<svg class="chevron" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" [style.transform]="isOpen('developer') ? null : 'rotate(-90deg)'"><path d="M6 9l6 6 6-6"></path></svg></button></h2>
     </div>
+    @if (isOpen('developer')) {
     <div class="group-body">
       <div class="setting-row">
         <span class="row-label">Developer mode</span>
@@ -360,6 +368,7 @@
         <p class="note" data-testid="developer-tools-note">The developer tools show every request the page makes to the local API, with its key. Close them before you share your screen.</p>
       }
     </div>
+    }
   </section>
 
   <section class="group" aria-labelledby="about-heading">

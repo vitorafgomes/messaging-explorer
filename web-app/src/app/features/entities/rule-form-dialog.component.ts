@@ -14,7 +14,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { finalize } from 'rxjs';
 import { RuleFilterType, RulePropertyType, SubscriptionRuleInfo } from '../../core/models';
-import { TopicService } from '../../core/services';
+import { TopicService, injectFor } from '../../core/services';
 import { connectionContext } from './connection-context';
 import { PROPERTY_TYPES, RuleDraft, SYSTEM_FIELDS, SystemField, describeFilter, emptyDraft, fromRule, ruleErrors, toWire } from './rule-validation';
 import { EnvironmentLineComponent } from '../../shared/environment-line.component';
@@ -25,6 +25,8 @@ export interface RuleFormDialogData {
   subscriptionName: string;
   /** The rule as read, for an edit. */
   rule?: SubscriptionRuleInfo;
+  /** The open connection the entity belongs to; absent for the connection active as the dialog opens. */
+  connectionId?: string | null;
 }
 
 const FILTER_KINDS: readonly { value: RuleFilterType; label: string }[] = [
@@ -56,7 +58,7 @@ type PropertyGroup = FormGroup<{ name: FormControl<string>; type: FormControl<Ru
 export class RuleFormDialogComponent {
   readonly data = inject<RuleFormDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject(MatDialogRef<RuleFormDialogComponent>);
-  private readonly topics = inject(TopicService);
+  private readonly topics = injectFor(TopicService);
 
   readonly context = connectionContext();
   readonly creating = this.data.mode === 'create';

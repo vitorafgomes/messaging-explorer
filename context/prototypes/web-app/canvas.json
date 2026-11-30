@@ -149,6 +149,26 @@
       "page": "app",
       "expand": "fill",
       "is_interactive": true
+    },
+    "SeveralConnections.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "Connections, several connected (design, not built)",
+      "page": "next",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "SeveralEntities.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "Entities, several connections (design, not built)",
+      "page": "next",
+      "expand": "fill",
+      "is_interactive": true
     }
   },
   "order": [
@@ -163,7 +183,9 @@
     "Monitoring.dc.html",
     "Components.dc.html",
     "Window.dc.html",
-    "Logs.dc.html"
+    "Logs.dc.html",
+    "SeveralConnections.dc.html",
+    "SeveralEntities.dc.html"
   ],
   "notes": {
     "app-title": {
@@ -189,6 +211,14 @@
       "kind": "title1",
       "maxW": 4000,
       "page": "servicebus"
+    },
+    "next-title": {
+      "x": 0,
+      "y": -240,
+      "text": "Several connections at the same time",
+      "kind": "title1",
+      "maxW": 2640,
+      "page": "next"
     }
   },
   "designSystems": []

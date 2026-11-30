@@ -43,11 +43,30 @@ describe('ContinuousResubmitDialogComponent', () => {
         { provide: QueueService, useValue: queueService },
         { provide: TopicService, useValue: {} },
         { provide: ProviderService, useValue: { capabilities: signal(capabilities) } },
-        { provide: ConnectionService, useValue: { connectionStatus$: of({ connected: true }), currentTarget: 'sample.example.net', onBeforeSwitch: vi.fn() } },
+        { provide: ConnectionService, useValue: { connectionStatus$: of({ connected: true }), currentTarget: 'sample.example.net', onBeforeSwitch: vi.fn(), onBeforeClose: vi.fn() } },
         { provide: MessageExportService, useValue: exporter }
       ]
     });
   }
+
+  it('a run started from the dialog belongs to the connection the dialog was opened for, also when another is active by then', () => {
+    configure();
+    const connections = TestBed.inject(ConnectionService) as unknown as { currentConnectionId: string | null };
+    connections.currentConnectionId = 'c1';
+    const component = TestBed.runInInjectionContext(() => new ContinuousResubmitDialogComponent());
+
+    connections.currentConnectionId = 'c2';
+
+    expect(component.target.connectionId).toBe('c1');
+  });
+
+  it('a dialog whose data names a connection belongs to it, whatever is active', () => {
+    configure();
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: { entityType: 'queue', entityName: 'orders', connectionId: 'c7' } });
+    (TestBed.inject(ConnectionService) as unknown as { currentConnectionId: string | null }).currentConnectionId = 'c1';
+
+    expect(TestBed.runInInjectionContext(() => new ContinuousResubmitDialogComponent()).target.connectionId).toBe('c7');
+  });
 
   function create() {
     configure();
@@ -78,7 +97,7 @@ describe('ContinuousResubmitDialogComponent', () => {
         { provide: QueueService, useValue: queueService },
         { provide: TopicService, useValue: { getSubscription: vi.fn().mockReturnValue(of({ name: 'eu', deadLetterMessageCount: 3 })) } },
         { provide: ProviderService, useValue: { capabilities: signal(capabilities) } },
-        { provide: ConnectionService, useValue: { connectionStatus$: of({ connected: true }), currentTarget: 'sample.example.net', onBeforeSwitch: vi.fn() } },
+        { provide: ConnectionService, useValue: { connectionStatus$: of({ connected: true }), currentTarget: 'sample.example.net', onBeforeSwitch: vi.fn(), onBeforeClose: vi.fn() } },
         { provide: MessageExportService, useValue: exporter }
       ]
     });
@@ -101,6 +120,7 @@ describe('ContinuousResubmitDialogComponent', () => {
       await component.start();
 
       expect(queueService.resubmitDeadLetterMessages).toHaveBeenCalledTimes(1);
+      expect(queueService.resubmitDeadLetterMessages.mock.calls[0][3], 'the call says the automatic run asked for it').toBe(true);
       expect(component.stoppedByError()).toBe(true);
       expect(component.statusMessage()).toContain('possible duplicate - do not retry: 2');
     });
@@ -176,7 +196,7 @@ describe('ContinuousResubmitDialogComponent', () => {
       await component.start();
       await component.run()!.done;
 
-      expect(queueService.peekDeadLetterMessages.mock.calls[0]).toEqual(['orders', 3, 0, false]);
+      expect(queueService.peekDeadLetterMessages.mock.calls[0]).toEqual(['orders', 3, 0, true]);
       expect(TestBed.inject(ResubmitRunService).find(component.target)).toBe(component.run());
       expect(component.run()!.progress()).toMatchObject({ status: 'completed', resubmitted: 3 });
     });
@@ -224,7 +244,7 @@ describe('ContinuousResubmitDialogComponent', () => {
       return component;
     }
 
-    it('Save report writes a JSON file with the failed and possible-duplicate sequence numbers and no message body', async () => {
+    it('Save report writes a JSON file with the failed and possible-duplicate sequence numbers and every resubmitted message whole, body included', async () => {
       const component = await finishedWithOneFailedAndOneDuplicate();
 
       component.saveReport(component.run()!);
@@ -235,7 +255,9 @@ describe('ContinuousResubmitDialogComponent', () => {
       expect(mimeType).toBe('application/json');
       expect(report.failedMessages.map((entry: { sequenceNumber: number }) => entry.sequenceNumber)).toEqual([2]);
       expect(report.possibleDuplicateMessages.map((entry: { sequenceNumber: number }) => entry.sequenceNumber)).toEqual([3]);
-      expect(content).not.toContain('sample body');
+      expect(report.resubmittedMessages, 'the message that was resubmitted, as it was read').toEqual([
+        { sequenceNumber: 1, enqueuedTime: '2020-01-01T00:00:00Z', deadLetterReason: 'MaxDeliveryCountExceeded', body: 'sample body' }
+      ]);
     });
 
     it('Retry the failed resubmits exactly the failed sequence number, never the possible duplicate', async () => {
@@ -668,7 +690,7 @@ describe('ContinuousResubmitDialogComponent', () => {
         expect(button('Close').getAttribute('matbutton'), 'Close is the tonal button').toBe('tonal');
       });
 
-      it('Save report, CSV writes every left-behind message with its reason and result, escaped for a spreadsheet, and no message body', async () => {
+      it('Save report, CSV writes every resubmitted and every left-behind message with its reason, result, message id and body, escaped for a spreadsheet', async () => {
         const { button } = await finished();
         const run = (TestBed.inject(ResubmitRunService)).find({ entityType: 'queue', entityName: 'orders', subQueue: 'deadletter' })!;
         run.failed.push({ sequenceNumber: 9, deadLetterReason: '=HYPERLINK("x")', error: 'Said "no", twice' });
@@ -678,13 +700,13 @@ describe('ContinuousResubmitDialogComponent', () => {
         const [content, filename, mimeType] = exporter.downloadFile.mock.calls[0];
         expect(filename).toMatch(/^resubmit-report-orders-.*\.csv$/);
         expect(mimeType).toBe('text/csv');
-        expect(content.split('\r\n'), 'one line per message left behind, quotes doubled, a formula never left to run').toStrictEqual([
-          '"Sequence Number","Reason","Result","Detail"',
-          '"2","MaxDeliveryCountExceeded","Failed, not sent.","The entity is disabled for this operation."',
-          '"3","MaxDeliveryCountExceeded","Possible duplicate, do not retry.","Message was resubmitted but could not be removed from the dead-letter queue and may be duplicated on retry: lock lost"',
-          '"9","\'=HYPERLINK(""x"")","Failed, not sent.","Said ""no"", twice"'
+        expect(content.split('\r\n'), 'one line per message, resubmitted or left behind, quotes doubled, a formula never left to run').toStrictEqual([
+          '"Sequence Number","Reason","Result","Detail","Message ID","Body"',
+          '"1","MaxDeliveryCountExceeded","Resubmitted.","","","sample body"',
+          '"2","MaxDeliveryCountExceeded","Failed, not sent.","The entity is disabled for this operation.","","sample body"',
+          '"3","MaxDeliveryCountExceeded","Possible duplicate, do not retry.","Message was resubmitted but could not be removed from the dead-letter queue and may be duplicated on retry: lock lost","","sample body"',
+          '"9","\'=HYPERLINK(""x"")","Failed, not sent.","Said ""no"", twice","",""'
         ]);
-        expect(content).not.toContain('sample body');
       });
 
       it('Save report, CSV leaves no cell starting with +, -, @, a tab or a carriage return to run as a formula', async () => {
@@ -697,8 +719,8 @@ describe('ContinuousResubmitDialogComponent', () => {
         );
         button('Save report, CSV').click();
         const lines = (exporter.downloadFile.mock.calls[0][0] as string).split('\r\n');
-        expect(lines.find(l => l.startsWith('"11"'))).toBe(`"11","'+1","Failed, not sent.","'-2"`);
-        expect(lines.find(l => l.startsWith('"12"'))).toBe(`"12","'@x","Failed, not sent.","'\tz"`);
+        expect(lines.find(l => l.startsWith('"11"'))).toBe(`"11","'+1","Failed, not sent.","'-2","",""`);
+        expect(lines.find(l => l.startsWith('"12"'))).toBe(`"12","'@x","Failed, not sent.","'\tz","",""`);
         expect(lines.find(l => l.startsWith('"13"'))).toContain(`"'\ry"`);
       });
     });
@@ -886,7 +908,7 @@ describe('ContinuousResubmitDialogComponent', () => {
         await dialog.viewDeadLetter();
 
         expect(open, 'the messages dialog opens on the dead-letter tab of this queue, the way the entity panel opens it').toHaveBeenCalledWith(ViewMessagesDialogComponent, expect.objectContaining({
-          data: { entityType: 'queue', entityName: 'orders', topicName: undefined, deadLetterMessageCount: 3, initialTab: 1 }
+          data: { entityType: 'queue', entityName: 'orders', topicName: undefined, deadLetterMessageCount: 3, initialTab: 1, connectionId: null }
         }));
       });
     });

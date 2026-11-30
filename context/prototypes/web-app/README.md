@@ -22,8 +22,9 @@ The prototype is being redrawn as a design canvas: one `.dc.html` artboard per s
 | `AutoResubmit.dc.html` | The app today | the automatic dead-letter resubmit as it is today on a queue of 700,000, and the proposal for a run of that size |
 | `EntityAdmin.dc.html` | Azure Service Bus | create, edit and status of a queue, a topic and a subscription |
 | `Rules.dc.html` | Azure Service Bus | the subscription rules table and editor |
-| `Monitoring.dc.html` | Azure Service Bus | monitoring today, the proposed processed totals and the table of what the app did, and the proposed counts, sessions and definitions screens |
+| `Monitoring.dc.html` | Azure Service Bus | monitoring today, the proposed processed totals and the table of what the app did, and the proposed counts, sessions and definitions screens; the state `severalConnections` draws Connected brokers as built on 2026-11-26 and, as design, not built, the tables for every connection at once |
 | `Logs.dc.html` | The app today | the Logs screen of Developer mode: the three sources, the levels, the search and an opened line |
+| `SeveralConnections.dc.html`, `SeveralEntities.dc.html` | Next version | built 2026-11-26 but for the list the toolbar count opens (see `context/pages/roadmap/several-connections.md`): more than one connection open at the same time. Each mounts the state `severalConnected` of `Connections.dc.html` or `severalConnections` of `Main.dc.html`, so the drawing lives in those two files |
 | `Components.dc.html` | Window and components | the colours, type and components every artboard uses |
 | `Window.dc.html` | Window and components | the window on each system, without a menu bar, and macOS as it is today |
 

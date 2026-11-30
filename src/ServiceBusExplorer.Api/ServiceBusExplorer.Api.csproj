@@ -8,12 +8,19 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <PackageReference Include="Microsoft.OpenApi" Version="2.13.0" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\ServiceBusExplorer.Core\ServiceBusExplorer.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Remove="LocalBrokers\Assets\*" />
+    <None Remove="LocalBrokers\Assets\*" />
+    <EmbeddedResource Include="LocalBrokers\Assets\*" LogicalName="local-brokers/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

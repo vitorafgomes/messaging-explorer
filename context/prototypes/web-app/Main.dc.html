@@ -33,6 +33,7 @@ input::placeholder{color:currentColor;opacity:.72}
       <a href="Monitoring.dc.html" class="hov" style="display: flex; align-items: center; height: 40px; padding: 0 14px; border-radius: 999px; color: {{bar.fg}}; text-decoration: none; font-weight: 500">Monitoring</a>
     </nav>
     <span aria-hidden="true" style="flex: none; width: 1px; height: 24px; background: {{bar.sep}}"></span>
+    <sc-if value="{{single}}" hint-placeholder-val="{{true}}">
     <span style="display: inline-flex; align-items: center; gap: 6px; flex: none; height: 24px; padding: 0 10px; border-radius: 999px; background: {{env.bg}}; color: {{env.fg}}; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .06em; white-space: nowrap">
       <sc-if value="{{env.isProd}}" hint-placeholder-val="{{true}}">
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"></path></svg>
@@ -45,6 +46,11 @@ input::placeholder{color:currentColor;opacity:.72}
       <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap">Connected to</span>
       <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{conn}}</span>
     </span>
+    </sc-if>
+    <sc-if value="{{several}}" hint-placeholder-val="{{false}}">
+      <span aria-hidden="true" style="flex: 1"></span>
+      <button type="button" aria-haspopup="menu" title="Connect or disconnect" class="hov" style="display: inline-flex; align-items: center; flex: none; height: 32px; padding: 0 12px; border: 1px solid {{bar.sep}}; border-radius: 999px; background: transparent; color: {{bar.fg}}; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer">{{connCount}}</button>
+    </sc-if>
     <div style="display: flex; align-items: center; gap: 4px">
       <button type="button" aria-label="Notifications: 1 subscription with dead-letter messages" title="Notifications" class="hov" style="position: relative; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: {{bar.fg}}; font: inherit; cursor: pointer">
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 21a2 2 0 0 0 4 0"></path></svg>
@@ -76,6 +82,7 @@ input::placeholder{color:currentColor;opacity:.72}
         <p aria-live="polite" style="margin: 0; padding: 0 8px 4px; font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">{{hiddenText}}</p>
       </sc-if>
 
+      <sc-if value="{{single}}" hint-placeholder-val="{{true}}">
       <div style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 0 0 8px">
         <h2 style="flex: 1; margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: {{t.onSurfaceVariant}}">Queues <span style="margin-left: 4px; font-weight: 400; font-variant-numeric: tabular-nums">{{queueCount}}</span></h2>
         <a href="EntityAdmin.dc.html" aria-label="Create queue" title="Create queue" class="hov" style="display: flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: 999px; color: {{t.onSurfaceVariant}}; text-decoration: none">
@@ -129,9 +136,69 @@ input::placeholder{color:currentColor;opacity:.72}
           </div>
         </sc-for>
       </div>
+      </sc-if>
+      <sc-if value="{{several}}" hint-placeholder-val="{{false}}">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px 4px">
+          <span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">The same name can exist on two brokers: each entity stays under its own connection.</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <sc-for list="{{connItems}}" as="item" hint-placeholder-count="6">
+            <sc-if value="{{item.isHead}}" hint-placeholder-val="{{false}}">
+              <div style="display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 4px 6px 8px; border: 1px solid {{t.outlineVariant}}; border-radius: 8px; background: {{t.surface}}">
+                <span style="display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 8px; border-radius: 999px; background: {{item.chipBg}}; color: {{item.chipFg}}; font-size: 11px; line-height: 16px; font-weight: 700; letter-spacing: .06em"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap">Environment:</span>{{item.env}}</span>
+                <span style="display: flex; flex-direction: column; flex: 1; min-width: 0">
+                  <strong style="font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{item.name}}</strong>
+                  <span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{item.host}}</span>
+                </span>
+                <button type="button" onClick="{{item.toggle}}" aria-pressed="{{item.pressed}}" aria-label="{{item.eyeLabel}}" title="{{item.eyeTitle}}" class="hov" style="display: flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: {{t.onSurfaceVariant}}; font: inherit; cursor: pointer">
+                  <sc-if value="{{item.shown}}" hint-placeholder-val="{{true}}">
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                  </sc-if>
+                  <sc-if value="{{item.notShown}}" hint-placeholder-val="{{false}}">
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle><path d="M4 4l16 16"></path></svg>
+                  </sc-if>
+                </button>
+              </div>
+            </sc-if>
+            <sc-if value="{{item.isNote}}" hint-placeholder-val="{{false}}">
+              <p style="margin: 0; padding: 2px 8px 4px; font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">{{item.text}}</p>
+            </sc-if>
+            <sc-if value="{{item.isGroup}}" hint-placeholder-val="{{false}}">
+              <h2 style="margin: 0; padding: 6px 8px 2px; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: {{t.onSurfaceVariant}}">{{item.text}}</h2>
+            </sc-if>
+            <sc-if value="{{item.isRow}}" hint-placeholder-val="{{true}}">
+              <button type="button" aria-current="{{item.current}}" class="hov" style="display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; box-sizing: border-box; padding: 0 8px 0 {{item.pad}}; border: 0; border-radius: 8px; background: {{item.bg}}; color: {{item.fg}}; font: inherit; font-weight: {{item.weight}}; text-align: left; cursor: pointer">
+                <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{item.name}}</span>
+                <sc-if value="{{item.hasActive}}" hint-placeholder-val="{{true}}">
+                  <span style="display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 8px; border-radius: 999px; background: {{t.surfaceHigh}}; color: {{t.onSurfaceVariant}}; font-size: 12px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums"><span aria-hidden="true">{{item.active}}</span><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap">{{item.activeLabel}}</span></span>
+                </sc-if>
+                <sc-if value="{{item.hasDlq}}" hint-placeholder-val="{{false}}">
+                  <span style="display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 8px; border-radius: 999px; background: {{t.warnContainer}}; color: {{t.onWarnContainer}}; font-size: 12px; line-height: 16px; font-weight: 700; font-variant-numeric: tabular-nums"><span aria-hidden="true">{{item.dlq}}</span><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap">{{item.dlqLabel}}</span></span>
+                </sc-if>
+              </button>
+            </sc-if>
+          </sc-for>
+        </div>
+      </sc-if>
     </aside>
 
     <main style="flex: 1; min-width: 0; box-sizing: border-box; padding: 20px 24px 32px">
+
+      <sc-if value="{{several}}" hint-placeholder-val="{{false}}">
+        <section aria-label="Several connections at the same time" style="display: flex; flex-direction: column; gap: 4px; margin: 0 0 16px; padding: 12px 16px; border-radius: 8px; background: {{t.surfaceLow}}; font-size: 12px; line-height: 18px; color: {{t.onSurfaceVariant}}">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+            <strong style="font-size: 14px; line-height: 20px; font-weight: 500; color: {{t.onSurface}}">Several connections at the same time</strong>
+            <span style="display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 8px; border: 1px dashed {{t.outline}}; border-radius: 4px; font-size: 12px; line-height: 16px; font-weight: 400; color: {{t.onSurfaceVariant}}; white-space: nowrap">Design, not built</span>
+          </div>
+          <ol style="margin: 0; padding: 0 0 0 18px">
+            <li>One block per connected connection, with its environment and its broker always in sight.</li>
+            <li>The eye hides or shows the entities of a connection without disconnecting it; the choice is remembered, and Monitoring keeps reading it.</li>
+            <li>With several connected the toolbar names no single environment or broker: it says how many are connected and how many are shown, and opens the list to connect or disconnect. Each block names its own.</li>
+            <li>The panel, every dialog and every confirmation name the connection of the entity they act on.</li>
+            <li>A move stays inside one connection: the target is a queue of the same broker.</li>
+          </ol>
+        </section>
+      </sc-if>
 
       <sc-if value="{{isLoading}}" hint-placeholder-val="{{true}}">
         <div style="display: flex; flex-direction: column; gap: 20px">
@@ -508,7 +575,7 @@ input::placeholder{color:currentColor;opacity:.72}
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light","section":"Preview"},"entity":{"editor":"enum","options":["queue","subscription","topic"],"default":"queue","section":"Preview"},"state":{"editor":"enum","options":["default","loading","empty","error","menuOpen"],"default":"default","section":"Preview"},"environment":{"editor":"enum","options":["production","development"],"default":"production","section":"Preview"},"$preview":{"width":1280,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light","section":"Preview"},"entity":{"editor":"enum","options":["queue","subscription","topic"],"default":"queue","section":"Preview"},"state":{"editor":"enum","options":["default","loading","empty","error","menuOpen","severalConnections"],"default":"default","section":"Preview"},"environment":{"editor":"enum","options":["production","development"],"default":"production","section":"Preview"},"$preview":{"width":1280,"height":900}}'>
 const LIGHT = { surface:'#f9f9ff', surfaceLow:'#f2f3fa', surfaceContainer:'#ecedf4', surfaceHigh:'#e6e8ee',
   onSurface:'#191c20', onSurfaceVariant:'#43474e', outline:'#73777f', outlineVariant:'#c3c6cf',
   primary:'#005cbb', onPrimary:'#ffffff', primaryContainer:'#d7e3ff', onPrimaryContainer:'#001b3f',
@@ -575,6 +642,15 @@ const ENTITIES = [
       { name: 'shipped-orders', filter: 'SQL', expr: "sys.Label = 'OrderShipped' AND notify = TRUE", action: '' }] }
 ];
 
+const CONNECTIONS = [
+  { id: 'prod', name: 'orders-prod', host: 'Azure Service Bus, contoso-prod.servicebus.windows.net', env: 'production', groups: [
+    { label: 'Queues', rows: [{ name: 'orders', active: 1204, dlq: 37 }, { name: 'billing/invoices', active: 18, dlq: 0 }] },
+    { label: 'Topics', rows: [{ name: 'order-events', active: 0, dlq: 0 }, { name: 'warehouse', sub: true, active: 12, dlq: 3 }, { name: 'email', sub: true, active: 0, dlq: 0 }] }] },
+  { id: 'dev', name: 'orders-dev', host: 'Azure Service Bus, contoso-dev.servicebus.windows.net', env: 'development', groups: [
+    { label: 'Queues', rows: [{ name: 'orders', active: 4, dlq: 0 }, { name: 'orders-retry', active: 0, dlq: 0 }] }] },
+  { id: 'rabbit', name: 'Local RabbitMQ', host: 'RabbitMQ, localhost:5682', env: 'development', groups: [
+    { label: 'Queues', rows: [{ name: 'orders', active: 8, dlq: 2 }, { name: 'orders.dlq', active: 2, dlq: 0 }] }] },
+];
 const DEFAULT_ID = { queue: 'q:orders', subscription: 's:email', topic: 't:order-events' };
 const KIND_LABEL = { queue: 'Queue', subscription: 'Subscription', topic: 'Topic' };
 const BLANK = { kind: '', kindLower: '', name: '', topic: '', active: '', dlq: '', scheduled: '', transfer: '', size: '', sizeNote: '', sendLabel: '', hasScheduled: false, hasTransfer: false };
@@ -608,7 +684,37 @@ class Component extends DCLogic {
     const conn = prod ? 'contoso-prod.servicebus.windows.net' : 'contoso-dev.servicebus.windows.net';
 
     const rawView = s.view ?? stateProp;
-    const view = rawView === 'menuOpen' ? 'default' : rawView;
+    const view = rawView === 'menuOpen' || rawView === 'severalConnections' ? 'default' : rawView;
+    const several = stateProp === 'severalConnections';
+    const hiddenConns = s.hiddenConns ?? ['rabbit'];
+    const connItems = [];
+    CONNECTIONS.forEach(c => {
+      const shown = !hiddenConns.includes(c.id);
+      const production = c.env === 'production';
+      connItems.push({
+        isHead: true, name: c.name, host: c.host, env: c.env.toUpperCase(),
+        chipBg: production ? t.errorContainer : t.successContainer, chipFg: production ? t.onErrorContainer : t.onSuccessContainer,
+        shown, notShown: !shown, pressed: shown ? 'true' : 'false',
+        eyeTitle: shown ? 'Hide' : 'Show', eyeLabel: (shown ? 'Hide the entities of ' : 'Show the entities of ') + c.name,
+        toggle: () => this.setState({ hiddenConns: shown ? [...hiddenConns, c.id] : hiddenConns.filter(id => id !== c.id) })
+      });
+      if (!shown) {
+        return;
+      }
+      c.groups.forEach(g => {
+        connItems.push({ isGroup: true, text: g.label });
+        g.rows.forEach(r => {
+          const on = production === prod && r.name === 'orders' && g.label === 'Queues';
+          connItems.push({
+            isRow: true, name: r.name, pad: r.sub ? '32px' : '8px', current: on ? 'true' : 'false',
+            bg: on ? t.secondaryContainer : 'transparent', fg: on ? t.onSecondaryContainer : t.onSurface, weight: on ? 600 : 400,
+            hasActive: r.active > 0, active: fmt(r.active), activeLabel: ', ' + fmt(r.active) + ' active messages',
+            hasDlq: r.dlq > 0, dlq: fmt(r.dlq), dlqLabel: ', ' + fmt(r.dlq) + ' dead-letter messages'
+          });
+        });
+      });
+    });
+    const connCount = CONNECTIONS.length + ' connected, ' + (CONNECTIONS.length - hiddenConns.length) + ' shown';
     const defaultId = DEFAULT_ID[this.props.entity ?? 'queue'] || DEFAULT_ID.queue;
     const selId = view === 'empty' ? null : (s.sel ?? defaultId);
     const e = ENTITIES.find(x => x.id === selId) || null;
@@ -709,6 +815,7 @@ class Component extends DCLogic {
 
     return {
       t, bar, env, conn,
+      several, single: !several, connItems, connCount,
       isDefault: view === 'default', isLoading: view === 'loading', isEmpty: view === 'empty', isError: view === 'error',
       showPanel, sel, dl,
       isQueue: kind === 'queue', isSub: kind === 'subscription', isTopic: kind === 'topic', isHolder,

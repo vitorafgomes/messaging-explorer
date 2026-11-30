@@ -30,4 +30,28 @@ describe('DeadLetterNotificationService', () => {
     bell.clear();
     expect(bell.alerts()).toStrictEqual([]);
   });
+
+  it('alerts for the queues that hold dead-letter messages too, beside the subscriptions, the largest first', () => {
+    const bell = TestBed.inject(DeadLetterNotificationService);
+
+    bell.updateFromSubscriptions([subscription('audit', 2)], [{ name: 'orders', deadLetterMessageCount: 5 }, { name: 'quiet', deadLetterMessageCount: 0 }] as never);
+
+    expect(bell.alerts()).toStrictEqual([
+      { queueName: 'orders', topicName: '', subscriptionName: '', deadLetterMessageCount: 5 },
+      { topicName: 'events', subscriptionName: 'audit', deadLetterMessageCount: 2 }
+    ]);
+    expect(bell.alertCount()).toBe(2);
+  });
+
+  it('a queue emptied elsewhere in the app leaves the bell, and clear removes the queues with the subscriptions', () => {
+    const bell = TestBed.inject(DeadLetterNotificationService);
+    const counts = TestBed.inject(EntityCountsService);
+    bell.updateFromSubscriptions([], [{ name: 'orders', deadLetterMessageCount: 5 }, { name: 'billing', deadLetterMessageCount: 1 }] as never);
+
+    counts.put(EntityCountsService.key('orders'), { activeMessageCount: 0, deadLetterMessageCount: 0 });
+
+    expect(bell.alerts().map(a => a.queueName)).toStrictEqual(['billing']);
+    bell.clear();
+    expect(bell.alerts()).toStrictEqual([]);
+  });
 });

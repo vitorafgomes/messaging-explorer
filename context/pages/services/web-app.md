@@ -2,7 +2,7 @@
 title: "Web App"
 version: "2.0"
 date: 2026-11-12
-updated: 2026-11-14
+updated: 2026-11-24
 changes: "v2.0: a map of topic pages; the old version notes moved to history; a topic for the message detail, binary bodies and single-message actions"
 page_type: service
 status: active
@@ -80,6 +80,8 @@ Read the page your change touches, not all of them.
 | [[pages/services/web-app/features-entities-panel-and-definitions\|Entity panel, tree and definitions]] | the entity panel or the tree on Material, the export and import of definitions, EntitySelectionService, or the purge confirmation |
 | [[pages/services/web-app/features-entities-main\|Entities as drawn]] | the tree filter and rows, the panel header and actions, the More menu, delete of an entity, the cards and tabs, as the Main artboard draws them |
 | [[pages/services/web-app/features-settings-and-folders\|Settings and the feature folders]] | the Settings screen (updates, data, developer, about), AppUpdateService, or the connections, entities, messages, queues, topics and monitoring folders |
+| [[pages/services/web-app/features-settings-local-brokers\|The group Local test brokers]] | the group Local test brokers of Settings, LocalBrokersService, the polling of api/local-brokers, or the links to Docker's install pages and the emulator's license |
+| [[pages/services/web-app/features-settings-history\|The Monitoring history row]] | the row Monitoring history of Settings, Data, its HistoryService, or the sentence of Clear all data |
 | [[pages/services/web-app/features-settings-mcp\|The MCP server group]] | the MCP server group of Settings, McpSettingsService, the MCP token shown in the app, or the MCP mark on the toolbar |
 | [[pages/services/web-app/features-settings-mcp-requests\|The window that asks about a request]] | McpRequestDialogComponent, the polling of the requests of assistants, the kinds a request may have, danger, or the word typed before a removal |
 | [[pages/services/web-app/features-settings-mcp-app-settings\|The settings of the app an assistant may change]] | the row "Settings of the app" of the MCP server group, McpAppSettingsService, the polling of mcp/app-requests, or the fixed list of settings an assistant may change |

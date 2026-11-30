@@ -1,6 +1,8 @@
 using System.Net.Sockets;
 using System.Security.Authentication;
 using Microsoft.AspNetCore.Mvc;
+using ServiceBusExplorer.Api.Connections;
+using ServiceBusExplorer.Api.History;
 using ServiceBusExplorer.Api.Mcp;
 using ServiceBusExplorer.Core.Abstractions;
 using ServiceBusExplorer.Core.Models;
@@ -19,22 +21,19 @@ public class ConnectionsController : ControllerBase
     private readonly IProviderFactory _providerFactory;
     private readonly ILogger<ConnectionsController> _logger;
     private readonly McpSettingsStore _mcpSettings;
+    private readonly HistoryService _history;
+
+    /// <summary>The message a connect is refused with when <see cref="ProviderRegistry.MaxOpen"/> connections are open already.</summary>
+    internal const string TooManyOpen = "Ten connections are open already. Disconnect one first.";
+
+    /// <summary>The message a disconnect of one connection is refused with when that connection is not open.</summary>
+    internal const string NotOpen = "That connection is not open.";
 
     /// <summary>
-    /// Holds the currently connected messaging provider instance.
-    /// This is static to persist across controller instances since controllers are transient.
-    /// Thread-safe access via lock.
+    /// The providers the API holds open, and which is the active one. One for the process, since controllers are
+    /// created per request and the tools and the poll read it without one.
     /// </summary>
-    private static IMessagingProvider? _currentProvider;
-
-    /// <summary>The id of the stored connection <see cref="_currentProvider"/> was connected from; null when none. Guarded by <see cref="_providerLock"/>.</summary>
-    private static string? _currentConnectionId;
-    private static readonly object _providerLock = new();
-
-    // Static logger used by the SetCurrentProviderAsync helper, which is static
-    // and cannot access instance fields. Assigned from the instance logger on
-    // first ctor invocation so disposal errors have somewhere to go.
-    private static ILogger? _staticLogger;
+    internal static ProviderRegistry Registry { get; } = new();
 
     public ConnectionsController(
         IConnectionManager connectionManager,
@@ -42,54 +41,20 @@ public class ConnectionsController : ControllerBase
         IConnectionGroupManager groupManager,
         IProviderFactory providerFactory,
         ILogger<ConnectionsController> logger,
-        McpSettingsStore mcpSettings)
+        McpSettingsStore mcpSettings,
+        HistoryService history)
     {
+        _history = history;
         _connectionManager = connectionManager;
         _serviceBusService = serviceBusService;
         _groupManager = groupManager;
         _providerFactory = providerFactory;
         _logger = logger;
         _mcpSettings = mcpSettings;
-        _staticLogger ??= logger;
+        Registry.Logger ??= logger;
     }
 
-    /// <summary>
-    /// Gets the current messaging provider instance (thread-safe).
-    /// </summary>
-    private static IMessagingProvider? CurrentProvider
-    {
-        get { lock (_providerLock) { return _currentProvider; } }
-    }
-
-    /// <summary>
-    /// Sets the current messaging provider instance (thread-safe).
-    /// Disposes the previous provider if one exists. <paramref name="connectionId"/> is the stored connection the
-    /// provider was connected from, null when the provider is null.
-    /// </summary>
-    private static async Task SetCurrentProviderAsync(IMessagingProvider? provider, string? connectionId)
-    {
-        IMessagingProvider? oldProvider;
-        lock (_providerLock)
-        {
-            oldProvider = _currentProvider;
-            _currentProvider = provider;
-            _currentConnectionId = provider == null ? null : connectionId;
-        }
-
-        // Dispose old provider outside the lock to avoid deadlocks
-        if (oldProvider != null)
-        {
-            try
-            {
-                await oldProvider.DisconnectAsync();
-                await oldProvider.DisposeAsync();
-            }
-            catch (Exception ex)
-            {
-                _staticLogger?.LogWarning(ex, "Error disposing previous messaging provider ({ExceptionType})", ex.GetType().Name);
-            }
-        }
-    }
+    private static IMessagingProvider? CurrentProvider => Registry.Active.Provider;
 
     [HttpGet]
     public async Task<ActionResult<IEnumerable<ServiceBusConnection>>> GetConnections()
@@ -262,13 +227,15 @@ public class ConnectionsController : ControllerBase
     }
 
     [HttpPost("{id}/connect")]
-    public async Task<ActionResult> Connect(string id)
+    public async Task<ActionResult> Connect(string id, [FromQuery] bool keepOthers = false)
     {
         try
         {
-            var result = await ConnectStoredAsync(id, _connectionManager, _providerFactory, _logger);
+            var result = await ConnectStoredAsync(id, _connectionManager, _providerFactory, _logger, keepOthers);
             if (!result.Found)
                 return NotFound();
+            if (result.Failure is { Code: TooManyOpenCode } refused)
+                return Conflict(new { message = refused.Message, code = refused.Code });
             if (result.Provider is not { } provider)
                 return StatusCode(500, new { message = result.Failure!.Value.Message, code = result.Failure.Value.Code });
 
@@ -289,6 +256,9 @@ public class ConnectionsController : ControllerBase
         }
     }
 
+    /// <summary>The code of the refusal of a connect that would open more than <see cref="ProviderRegistry.MaxOpen"/>.</summary>
+    internal const string TooManyOpenCode = "tooManyOpen";
+
     /// <summary>How a connect of a stored connection ended.</summary>
     /// <param name="Found">False when no stored connection has the id; nothing was attempted.</param>
     /// <param name="Provider">The connected provider, now the active one; null when not found or failed.</param>
@@ -298,10 +268,11 @@ public class ConnectionsController : ControllerBase
     /// <summary>
     /// Connects the stored connection <paramref name="id"/>, the one way the route and the connect_to tool do it: reads
     /// it with its secret, creates the connected provider through the factory, makes it the active one with its id,
-    /// disposing the one before, and marks the connection used. A failure <see cref="ConnectFailureReason"/> knows is
+    /// closing every other open one unless <paramref name="keepOthers"/>, and marks the connection used. With
+    /// <paramref name="keepOthers"/>, one more than the registry holds is refused and the new provider is closed. A failure <see cref="ConnectFailureReason"/> knows is
     /// answered as its fixed code and sentence and leaves the active provider as it was; any other failure throws.
     /// </summary>
-    internal static async Task<ConnectResult> ConnectStoredAsync(string id, IConnectionManager connectionManager, IProviderFactory providerFactory, ILogger logger)
+    internal static async Task<ConnectResult> ConnectStoredAsync(string id, IConnectionManager connectionManager, IProviderFactory providerFactory, ILogger logger, bool keepOthers = false)
     {
         var connection = await connectionManager.GetConnectionWithSecretAsync(id);
         if (connection == null)
@@ -320,7 +291,20 @@ public class ConnectionsController : ControllerBase
             return new ConnectResult(true, null, reason);
         }
 
-        await SetCurrentProviderAsync(provider, id);
+        if (!await Registry.OpenAsync(id, provider, keepOthers))
+        {
+            try
+            {
+                await provider.DisconnectAsync();
+                await provider.DisposeAsync();
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning("Error disposing a provider that was not opened ({ExceptionType})", ex.GetType().Name);
+            }
+
+            return new ConnectResult(true, null, (TooManyOpenCode, TooManyOpen));
+        }
 
         try
         {
@@ -386,16 +370,17 @@ public class ConnectionsController : ControllerBase
                 var target = provider.CurrentTarget;
                 var providerType = provider.ProviderType;
 
-                // Clear and dispose the provider
-                await SetCurrentProviderAsync(null, null);
+                await Registry.CloseAsync(provider);
 
                 _logger.LogInformation("Disconnected from {Target} ({ProviderType})", target, providerType);
 
+                var (active, activeId) = Registry.Active;
                 return Ok(new
                 {
-                    connected = false,
+                    connected = active is not null,
                     target = target,
-                    providerType = providerType.ToString()
+                    providerType = providerType.ToString(),
+                    connectionId = activeId
                 });
             }
 
@@ -415,16 +400,39 @@ public class ConnectionsController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Closes one open connection and leaves the others; 404 with a fixed sentence when it is not open. When it was
+    /// the active one, the connection opened last among the rest becomes active.
+    /// </summary>
+    [HttpPost("{id}/disconnect")]
+    public async Task<ActionResult> DisconnectOne(string id)
+    {
+        if (!await Registry.CloseAsync(id))
+            return NotFound(new { message = NotOpen });
+
+        _logger.LogInformation("Disconnected from connection {ConnectionId}", id);
+        var (active, activeId) = Registry.Active;
+        return Ok(new { connected = active is not null, connectionId = activeId });
+    }
+
+    /// <summary>
+    /// Makes an open connection the active one, the one a request acts on when it names none, and closes nothing;
+    /// 404 with a fixed sentence when it is not open. Answers the status of the connection now active.
+    /// </summary>
+    [HttpPost("{id}/activate")]
+    public ActionResult Activate(string id)
+    {
+        if (!Registry.Activate(id))
+            return NotFound(new { message = NotOpen });
+
+        _logger.LogInformation("Connection {ConnectionId} is now the active one", id);
+        return GetStatus();
+    }
+
     [HttpGet("status")]
     public ActionResult GetStatus()
     {
-        IMessagingProvider? provider;
-        string? connectionId;
-        lock (_providerLock)
-        {
-            provider = _currentProvider;
-            connectionId = _currentConnectionId;
-        }
+        var (provider, connectionId) = Registry.Active;
 
         if (provider != null && provider.IsConnected)
         {
@@ -494,43 +502,74 @@ public class ConnectionsController : ControllerBase
                 ? connected.Capabilities
                 : _providerFactory.GetProviderCapabilities(type);
 
-            return Ok(new
-            {
-                providerType = type.ToString(),
-                displayName = capabilities.ProviderDisplayName,
-                version = capabilities.ProviderVersion,
-                supportsTopics = capabilities.SupportsTopics,
-                supportsSubscriptions = capabilities.SupportsSubscriptions,
-                supportsScheduledMessages = capabilities.SupportsScheduledMessages,
-                supportsSessions = capabilities.SupportsSessions,
-                supportsDeadLetterQueue = capabilities.SupportsDeadLetterQueue,
-                supportsSequenceNumbers = capabilities.SupportsSequenceNumbers,
-                supportsMessageFiltering = capabilities.SupportsMessageFiltering,
-                supportsMessageBatching = capabilities.SupportsMessageBatching,
-                supportsTransactions = capabilities.SupportsTransactions,
-                supportsDeferral = capabilities.SupportsDeferral,
-                supportsDuplicateDetection = capabilities.SupportsDuplicateDetection,
-                supportsAutoForwarding = capabilities.SupportsAutoForwarding,
-                supportsEntityUpdate = capabilities.SupportsEntityUpdate,
-                supportsSubscriptionRules = capabilities.SupportsSubscriptionRules,
-                supportsTransferDeadLetter = capabilities.SupportsTransferDeadLetter, supportsPeekFromSequenceNumber = capabilities.SupportsPeekFromSequenceNumber,
-                supportsDefinitions = capabilities.SupportsDefinitions,
-                supportsNamespaceProperties = capabilities.SupportsNamespaceProperties,
-                supportsManualDeadLetter = capabilities.SupportsManualDeadLetter,
-                supportsMessageSearch = capabilities.SupportsMessageSearch,
-                supportsMessageCounts = capabilities.SupportsMessageCounts,
-                supportsBulkMessageOperations = capabilities.SupportsBulkMessageOperations,
-                supportsBinaryBody = capabilities.SupportsBinaryBody,
-                maxMessageSizeInBytes = capabilities.MaxMessageSizeInBytes,
-                maxTimeToLive = capabilities.MaxTimeToLive.ToString(),
-                supportedExchangeTypes = capabilities.SupportedExchangeTypes
-            });
+            return Ok(Describe(type, capabilities));
         }
         catch (ArgumentOutOfRangeException)
         {
             return BadRequest(new { message = $"Unsupported provider type: {providerType}" });
         }
     }
+
+    /// <summary>
+    /// What one open connection can do: the capabilities of its own provider, which two connections to one kind of
+    /// broker can differ in. 404 with a fixed sentence when the connection is not open.
+    /// </summary>
+    [HttpGet("{id}/capabilities")]
+    public ActionResult GetConnectionCapabilities(string id) =>
+        Registry.Get(id) is { } provider
+            ? Ok(Describe(provider.ProviderType, provider.Capabilities))
+            : NotFound(new { message = NotOpen });
+
+    /// <summary>The open connections, oldest first, each with its broker and whether it is the active one.</summary>
+    [HttpGet("open")]
+    public ActionResult GetOpenConnections()
+    {
+        var (active, activeId) = Registry.Active;
+        return Ok(new
+        {
+            activeConnectionId = activeId,
+            connections = Registry.Open.Select(open => new
+            {
+                connectionId = open.ConnectionId,
+                target = open.Provider.CurrentTarget,
+                providerType = open.Provider.ProviderType.ToString(),
+                active = ReferenceEquals(open.Provider, active)
+            })
+        });
+    }
+
+    private static object Describe(ProviderType type, IProviderCapabilities capabilities) =>
+        new
+        {
+            providerType = type.ToString(),
+            displayName = capabilities.ProviderDisplayName,
+            version = capabilities.ProviderVersion,
+            supportsTopics = capabilities.SupportsTopics,
+            supportsSubscriptions = capabilities.SupportsSubscriptions,
+            supportsScheduledMessages = capabilities.SupportsScheduledMessages,
+            supportsSessions = capabilities.SupportsSessions,
+            supportsDeadLetterQueue = capabilities.SupportsDeadLetterQueue,
+            supportsSequenceNumbers = capabilities.SupportsSequenceNumbers,
+            supportsMessageFiltering = capabilities.SupportsMessageFiltering,
+            supportsMessageBatching = capabilities.SupportsMessageBatching,
+            supportsTransactions = capabilities.SupportsTransactions,
+            supportsDeferral = capabilities.SupportsDeferral,
+            supportsDuplicateDetection = capabilities.SupportsDuplicateDetection,
+            supportsAutoForwarding = capabilities.SupportsAutoForwarding,
+            supportsEntityUpdate = capabilities.SupportsEntityUpdate,
+            supportsSubscriptionRules = capabilities.SupportsSubscriptionRules,
+            supportsTransferDeadLetter = capabilities.SupportsTransferDeadLetter, supportsPeekFromSequenceNumber = capabilities.SupportsPeekFromSequenceNumber,
+            supportsDefinitions = capabilities.SupportsDefinitions,
+            supportsNamespaceProperties = capabilities.SupportsNamespaceProperties,
+            supportsManualDeadLetter = capabilities.SupportsManualDeadLetter,
+            supportsMessageSearch = capabilities.SupportsMessageSearch,
+            supportsMessageCounts = capabilities.SupportsMessageCounts,
+            supportsBulkMessageOperations = capabilities.SupportsBulkMessageOperations,
+            supportsBinaryBody = capabilities.SupportsBinaryBody,
+            maxMessageSizeInBytes = capabilities.MaxMessageSizeInBytes,
+            maxTimeToLive = capabilities.MaxTimeToLive.ToString(),
+            supportedExchangeTypes = capabilities.SupportedExchangeTypes
+        };
 
     /// <summary>
     /// Gets the current provider instance (for use by other controllers).
@@ -541,20 +580,14 @@ public class ConnectionsController : ControllerBase
     /// The active provider and the id of the stored connection it was connected from, read together; both null when
     /// nothing is connected, the id null when its stored connection was deleted.
     /// </summary>
-    internal static (IMessagingProvider? Provider, string? ConnectionId) GetCurrent()
-    {
-        lock (_providerLock) { return (_currentProvider, _currentConnectionId); }
-    }
+    internal static (IMessagingProvider? Provider, string? ConnectionId) GetCurrent() => Registry.Active;
 
     [HttpDelete("{id}")]
     public async Task<ActionResult> DeleteConnection(string id)
     {
         _mcpSettings.Withdraw([id]);
         await _connectionManager.DeleteConnectionAsync(id);
-        lock (_providerLock)
-        {
-            if (_currentConnectionId == id) _currentConnectionId = null;
-        }
+        Registry.Detach(id);
         return NoContent();
     }
 
@@ -803,7 +836,7 @@ public class ConnectionsController : ControllerBase
             if (provider != null)
             {
                 _logger.LogInformation("Disconnecting active {ProviderType} provider before clear", provider.ProviderType);
-                await SetCurrentProviderAsync(null, null);
+                await Registry.CloseAllAsync();
             }
 
             // Also disconnect legacy service for backward compatibility
@@ -815,14 +848,17 @@ public class ConnectionsController : ControllerBase
 
             _mcpSettings.Withdraw(_mcpSettings.Current.Connections.Keys);
             var (connectionCount, groupCount) = await _connectionManager.ClearAllAsync();
+            var historyDeleted = _history.Delete();
 
             _logger.LogInformation(
-                "All data cleared successfully: {ConnectionCount} connections, {GroupCount} groups",
-                connectionCount, groupCount);
+                "All data cleared: {ConnectionCount} connections, {GroupCount} groups, history deleted {HistoryDeleted}",
+                connectionCount, groupCount, historyDeleted);
             return Ok(new {
-                message = $"All data cleared successfully: {connectionCount} connections, {groupCount} groups deleted",
+                message = $"All data cleared successfully: {connectionCount} connections, {groupCount} groups deleted"
+                    + (historyDeleted ? string.Empty : ". The Monitoring history could not be deleted."),
                 connectionsDeleted = connectionCount,
-                groupsDeleted = groupCount
+                groupsDeleted = groupCount,
+                historyDeleted
             });
         }
         catch (Exception ex)

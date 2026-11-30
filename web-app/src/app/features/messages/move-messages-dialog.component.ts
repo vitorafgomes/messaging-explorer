@@ -11,7 +11,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { Subscription, finalize } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { QueueService } from '../../core/services';
+import { QueueService, injectFor } from '../../core/services';
 import { NEW_MESSAGE_ID_OPTION } from '../../core/services/bulk-operations.service';
 import { QueueInfo } from '../../core/models';
 import { connectionContext } from '../entities/connection-context';
@@ -21,6 +21,8 @@ export interface MoveMessagesDialogData {
   currentQueueName: string;
   messageCount: number;
   isDeadLetter: boolean;
+  /** The open connection the entity belongs to; absent for the connection active as the dialog opens. */
+  connectionId?: string | null;
 }
 
 /** What the dialog closes with when the user chose a target. */
@@ -141,7 +143,7 @@ export class MoveMessagesDialogComponent implements OnInit {
   readonly context = connectionContext();
   data = inject<MoveMessagesDialogData>(MAT_DIALOG_DATA);
   readonly dialogRef = inject(MatDialogRef<MoveMessagesDialogComponent, MoveMessagesDialogResult>);
-  private queueService = inject(QueueService);
+  private queueService = injectFor(QueueService);
   private snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
 

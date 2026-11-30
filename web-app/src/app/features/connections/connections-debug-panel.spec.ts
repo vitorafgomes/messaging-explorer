@@ -19,7 +19,7 @@ describe('ConnectionsComponent debug panel', () => {
       providers: [
         provideNoopAnimations(),
         provideRouter([]),
-        { provide: ConnectionService, useValue: { getConnections: () => NEVER, connectionStatus$: of({ connected: false }) } },
+        { provide: ConnectionService, useValue: { getConnections: () => NEVER, connectionStatus$: of({ connected: false }), open: () => [], isOpen: () => false } },
         {
           provide: ConnectionGroupService,
           useValue: { getGroups: () => NEVER, buildGroupTree: () => [], getUngroupedConnections: () => [] },
@@ -53,7 +53,7 @@ describe('ConnectionsComponent debug panel', () => {
         {
           provide: ConnectionService,
           // The API answers asynchronously, as HttpClient does.
-          useValue: { getConnections: () => from(Promise.resolve([{ id: 'c1', name: 'orders' }])), connectionStatus$: of({ connected: false }) },
+          useValue: { getConnections: () => from(Promise.resolve([{ id: 'c1', name: 'orders' }])), connectionStatus$: of({ connected: false }), open: () => [], isOpen: () => false },
         },
         {
           provide: ConnectionGroupService,

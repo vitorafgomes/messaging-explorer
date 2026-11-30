@@ -6,7 +6,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { finalize } from 'rxjs';
 import { SessionDetail, SessionEntity } from '../../core/models';
-import { SessionService } from '../../core/services';
+import { SessionService, injectFor } from '../../core/services';
 import { connectionContext } from './connection-context';
 import { EnvironmentLineComponent } from '../../shared/environment-line.component';
 
@@ -17,6 +17,8 @@ export interface SessionStateDialogData {
   state: string | null;
   /** The state to write; null clears it. */
   newState: string | null;
+  /** The open connection the entity belongs to; absent for the connection active as the dialog opens. */
+  connectionId?: string | null;
 }
 
 /**
@@ -104,7 +106,7 @@ export type SessionStateDialogResult = SessionDetail | 'reload' | 'stale' | unde
 export class SessionStateDialogComponent {
   readonly data = inject<SessionStateDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject(MatDialogRef<SessionStateDialogComponent, SessionStateDialogResult>);
-  private readonly sessions = inject(SessionService);
+  private readonly sessions = injectFor(SessionService);
 
   readonly context = connectionContext();
   /** The queue or subscription that holds the session, as the environment line names it. */

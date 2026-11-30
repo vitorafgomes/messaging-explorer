@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { MonitoringSnapshot, MonitoringStatus } from '../../core/models';
 import { ConnectionService, MonitoringService } from '../../core/services';
+import { HistoryService } from '../settings/history.service';
 import { MonitoringComponent } from './monitoring.component';
 import { DEAD_LETTER_THRESHOLD_KEY } from './monitoring-counts.component';
 
@@ -31,7 +32,8 @@ describe('MonitoringComponent: loading, empty and error are three different stat
       providers: [
         provideRouter([]),
         { provide: MonitoringService, useValue: monitoring },
-        { provide: ConnectionService, useValue: { isConnected: true, currentTarget: HOST, connectionStatus$: new Subject() } },
+        { provide: HistoryService, useValue: { operations: () => of(null), hours: () => of([]) } },
+        { provide: ConnectionService, useValue: { isConnected: true, currentTarget: HOST, connectionStatus$: new Subject(), open: () => [] } },
         { provide: ProviderService, useValue: { capabilities: signal(capabilities) } }
       ]
     });

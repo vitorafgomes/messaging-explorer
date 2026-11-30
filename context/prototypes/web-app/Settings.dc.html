@@ -110,9 +110,10 @@ input::placeholder{color:currentColor;opacity:.72}
 
     <section aria-label="Updates" style="display: flex; gap: 16px 32px; flex-wrap: wrap; padding: 24px 0; border-top: 1px solid {{t.outlineVariant}}">
       <div style="flex: 0 0 200px">
-        <h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 500">Updates</h2>
+        <h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 500"><button type="button" aria-expanded="{{grp.updates.expanded}}" onClick="{{grp.updates.toggle}}" class="hov" style="display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: -8px 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer">Updates<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-left: auto; transform: rotate({{grp.updates.turn}})"><path d="M6 9l6 6 6-6"></path></svg></button></h2>
         <p style="margin: 4px 0 0; font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">Nothing downloads or installs without a click.</p>
       </div>
+      <sc-if value="{{grp.updates.shown}}" hint-placeholder-val="{{false}}">
       <div style="display: flex; flex-direction: column; flex: 1 1 520px; min-width: 0">
         <div style="display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; min-height: 48px; padding: 8px 0; border-bottom: 1px solid {{t.outlineVariant}}">
           <span style="flex: 0 0 168px; font-weight: 500">Current version</span>
@@ -310,13 +311,15 @@ input::placeholder{color:currentColor;opacity:.72}
           </div>
         </sc-if>
       </div>
+      </sc-if>
     </section>
 
     <section aria-label="Data" style="display: flex; gap: 16px 32px; flex-wrap: wrap; padding: 24px 0; border-top: 1px solid {{t.outlineVariant}}">
       <div style="flex: 0 0 200px">
-        <h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 500">Data</h2>
+        <h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 500"><button type="button" aria-expanded="{{grp.data.expanded}}" onClick="{{grp.data.toggle}}" class="hov" style="display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: -8px 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer">Data<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-left: auto; transform: rotate({{grp.data.turn}})"><path d="M6 9l6 6 6-6"></path></svg></button></h2>
         <p style="margin: 4px 0 0; font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">Everything the app saves is on this computer.</p>
       </div>
+      <sc-if value="{{grp.data.shown}}" hint-placeholder-val="{{false}}">
       <div style="display: flex; flex-direction: column; flex: 1 1 520px; min-width: 0">
         <div style="display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; min-height: 48px; padding: 8px 0; border-bottom: 1px solid {{t.outlineVariant}}; align-items: flex-start">
           <span style="flex: 0 0 168px; font-weight: 500; padding-top: 6px">Connections file</span>
@@ -345,7 +348,7 @@ input::placeholder{color:currentColor;opacity:.72}
             </label>
             <span style="font-size: 12px; line-height: 16px; color: {t.onSurfaceVariant}">Off unless you turn it on. With it off, the totals and charts of Monitoring cover only the current session and nothing more is written to disk.</span>
           </div>
-          <span style="display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 8px; border: 1px dashed {{t.outline}}; border-radius: 4px; font-size: 12px; line-height: 16px; font-weight: 400; color: {{t.onSurfaceVariant}}; white-space: nowrap">Design, not built</span>
+          <span style="display: inline-flex; align-items: center; gap: 4px; flex: none; height: 20px; padding: 0 8px 0 6px; border: 1px solid {{t.outlineVariant}}; border-radius: 4px; font-size: 12px; line-height: 16px; font-weight: 400; color: {{t.onSurfaceVariant}}; white-space: nowrap"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M5 12l5 5 9-10"></path></svg>Built: the setting, the period, the file and its deletion</span>
         </div>
         <sc-if value="{historyOn}" hint-placeholder-val="{false}">
           <div style="display: flex; flex-direction: column">
@@ -367,11 +370,11 @@ input::placeholder{color:currentColor;opacity:.72}
               <span style="flex: 0 0 168px; font-weight: 500; padding-top: 6px">History file</span>
               <div style="display: flex; flex-direction: column; gap: 4px; flex: 1 1 320px; min-width: 0; padding-top: 6px">
                 <span style="font-family: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere">~/.config/Messaging Explorer/data/history.db</span>
-                <span style="font-size: 12px; line-height: 16px; color: {t.onSurfaceVariant}">Sample: 3.2 MB, oldest record Nov 9, 2026, 1,214 operations and 2,016 count readings.</span>
+                <span style="font-size: 12px; line-height: 16px; color: {t.onSurfaceVariant}">Sample: 3.2 MB, oldest record Nov 9, 2026, 1,214 operations and 2,016 count readings. A history with no record says "No record yet."</span>
                 <span><strong style="font-weight: 600">Stored:</strong> the name of the connection and of each queue, topic and subscription; counts with their time; each operation this app ran, with how many and what was left behind.</span>
                 <span><strong style="font-weight: 600">Never stored:</strong> the body or the properties of a message, a connection string, a password or a key.</span>
               </div>
-              <button type="button" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 16px 0 12px; border: 1px solid {t.error}; border-radius: 999px; background: transparent; color: {t.error}; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer">Delete history now</button>
+              <button type="button" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 16px 0 12px; border: 1px solid {t.error}; border-radius: 999px; background: transparent; color: {t.error}; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer" title="Asks first, as does turning the history off while it holds records">Delete history now</button>
             </div>
           </div>
         </sc-if>
@@ -390,13 +393,15 @@ input::placeholder{color:currentColor;opacity:.72}
           </div>
         </div>
       </div>
+      </sc-if>
     </section>
 
     <section aria-label="MCP server" style="display: flex; gap: 16px 32px; flex-wrap: wrap; padding: 24px 0; border-top: 1px solid {{t.outlineVariant}}">
       <div style="flex: 0 0 200px">
-        <h2 style="display: flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; line-height: 28px; font-weight: 500"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 180 180" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M18 84.8528L85.8822 16.9706C95.2548 7.59798 110.451 7.59798 119.823 16.9706C129.196 26.3431 129.196 41.5391 119.823 50.9117L68.5581 102.177"></path><path d="M69.2652 101.47L119.823 50.9117C129.196 41.5391 144.392 41.5391 153.765 50.9117L154.118 51.2652C163.491 60.6378 163.491 75.8338 154.118 85.2063L92.7248 146.6C89.6006 149.724 89.6006 154.789 92.7248 157.913L105.331 170.52"></path><path d="M102.853 33.9411L52.6482 84.1457C43.2756 93.5183 43.2756 108.714 52.6482 118.087C62.0208 127.459 77.2167 127.459 86.5893 118.087L136.794 67.8822"></path></svg>MCP server</h2>
+        <h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 500"><button type="button" aria-expanded="{{grp.mcp.expanded}}" onClick="{{grp.mcp.toggle}}" class="hov" style="display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: -8px 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 180 180" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M18 84.8528L85.8822 16.9706C95.2548 7.59798 110.451 7.59798 119.823 16.9706C129.196 26.3431 129.196 41.5391 119.823 50.9117L68.5581 102.177"></path><path d="M69.2652 101.47L119.823 50.9117C129.196 41.5391 144.392 41.5391 153.765 50.9117L154.118 51.2652C163.491 60.6378 163.491 75.8338 154.118 85.2063L92.7248 146.6C89.6006 149.724 89.6006 154.789 92.7248 157.913L105.331 170.52"></path><path d="M102.853 33.9411L52.6482 84.1457C43.2756 93.5183 43.2756 108.714 52.6482 118.087C62.0208 127.459 77.2167 127.459 86.5893 118.087L136.794 67.8822"></path></svg>MCP server<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-left: auto; transform: rotate({{grp.mcp.turn}})"><path d="M6 9l6 6 6-6"></path></svg></button></h2>
         <p style="margin: 4px 0 0; font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">Built 2026-11-20: reading, sending, the window that asks you first, production connections, the local test broker mark, changing the active connection, moving and removing messages, and creating, changing and deleting queues, topics, subscriptions and rules, with the name typed for a delete or a purge. The settings of the app an assistant can change are the theme, Developer mode and the update channel; the Monitoring history joins them when it is built.</p>
       </div>
+      <sc-if value="{{grp.mcp.shown}}" hint-placeholder-val="{{false}}">
       <div style="display: flex; flex-direction: column; flex: 1 1 520px; min-width: 0">
         <div style="display: flex; align-items: flex-start; gap: 8px 12px; flex-wrap: wrap; min-height: 48px; padding: 12px 0; border-bottom: 1px solid {{t.outlineVariant}}">
           <span style="flex: 0 0 168px; font-weight: 500; padding-top: 6px">Server</span>
@@ -562,88 +567,76 @@ input::placeholder{color:currentColor;opacity:.72}
           </div>
         </div>
       </div>
+      </sc-if>
     </section>
 
     <section aria-label="Local test brokers" style="display: flex; gap: 16px 32px; flex-wrap: wrap; padding: 24px 0; border-top: 1px solid {{t.outlineVariant}}">
       <div style="flex: 0 0 200px">
-        <h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 500">Local test brokers</h2>
-        <p style="margin: 4px 0 0; font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">A broker to try the app with, started in Docker when you ask. Nothing is installed on this computer.</p>
+        <h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 500"><button type="button" aria-expanded="{{grp.brokers.expanded}}" onClick="{{grp.brokers.toggle}}" class="hov" style="display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: -8px 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer">Local test brokers<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-left: auto; transform: rotate({{grp.brokers.turn}})"><path d="M6 9l6 6 6-6"></path></svg></button></h2>
+        <p style="margin: 4px 0 0; font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">A broker to try the app with, added to Docker when you ask. Nothing is installed on this computer.</p>
         <span style="display: inline-flex; align-items: center; margin-top: 8px; height: 20px; padding: 0 8px; border: 1px dashed {{t.outline}}; border-radius: 4px; font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}; white-space: nowrap">Design, not built</span>
       </div>
+      <sc-if value="{{grp.brokers.shown}}" hint-placeholder-val="{{false}}">
       <div style="display: flex; flex-direction: column; flex: 1 1 520px; min-width: 0">
-        <div style="display: flex; align-items: flex-start; gap: 8px 12px; flex-wrap: wrap; min-height: 48px; padding: 12px 0; border-bottom: 1px solid {{t.outlineVariant}}">
-          <span style="flex: 0 0 168px; font-weight: 500; padding-top: 6px">Docker</span>
-          <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px; flex: 1 1 320px; min-width: 0">
-            <span>{{lb.docker}}</span>
-            <sc-if value="{{lb.noDocker}}" hint-placeholder-val="{{false}}">
-              <section aria-label="Docker is needed" style="display: flex; align-items: flex-start; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px 16px; border-radius: 8px; background: {{t.warnContainer}}; color: {{t.onWarnContainer}}">
-                <span><strong>These brokers run only in Docker.</strong> Install Docker and start it, then come back: this app installs nothing and runs no broker outside a container. <span style="text-decoration: underline">How to install Docker</span></span>
-              </section>
-            </sc-if>
+        <sc-if value="{{lb.dockerShown}}" hint-placeholder-val="{{false}}">
+          <div style="display: flex; align-items: flex-start; gap: 8px 12px; flex-wrap: wrap; min-height: 48px; padding: 12px 0; border-bottom: 1px solid {{t.outlineVariant}}">
+            <span style="flex: 0 0 168px; font-weight: 500; padding-top: 6px">Docker</span>
+            <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px; flex: 1 1 320px; min-width: 0">
+              <span>{{lb.docker}}</span>
+              <sc-if value="{{lb.noDocker}}" hint-placeholder-val="{{false}}">
+                <section aria-label="Docker is needed" style="display: flex; align-items: flex-start; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px 16px; border-radius: 8px; background: {{t.warnContainer}}; color: {{t.onWarnContainer}}">
+                  <span><strong>These brokers run only in Docker.</strong> Install Docker and start it, then press Add again: this app installs nothing itself and runs no broker outside a container.</span>
+                </section>
+                <button type="button" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 40px; box-sizing: border-box; padding: 0 20px; border: 1px solid {{t.outline}}; border-radius: 999px; background: transparent; color: {{t.primary}}; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer">Install Docker</button>
+                <span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">Opens Docker's own install page for this system in your browser.</span>
+              </sc-if>
+            </div>
           </div>
-        </div>
-        <div style="display: flex; align-items: flex-start; gap: 8px 12px; flex-wrap: wrap; min-height: 48px; padding: 12px 0; border-bottom: 1px solid {{t.outlineVariant}}">
-          <span style="flex: 0 0 168px; font-weight: 500; padding-top: 6px">{{lb.sb.name}}</span>
-          <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px; flex: 1 1 320px; min-width: 0">
-            <button type="button" role="switch" aria-checked="{{lb.sb.checked}}" aria-label="{{lb.sb.switchLabel}}" disabled="{{lb.sb.locked}}" onClick="{{lb.sb.toggle}}" class="hov" style="display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 18px 0 12px; border: 1px solid {{t.outline}}; border-radius: 999px; background: {{lb.sb.switchBg}}; color: {{lb.sb.switchFg}}; opacity: {{lb.sb.opacity}}; font: inherit; font-weight: 600; cursor: pointer">{{lb.sb.switchText}}</button>
-            <span>{{lb.sb.status}}</span>
-            <span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">{{lb.sb.what}}</span>
-            <sc-if value="{{lb.sb.license}}" hint-placeholder-val="{{false}}">
-              <label style="display: flex; align-items: center; gap: 10px; min-height: 32px; cursor: pointer">
-                <input type="checkbox" checked="{{lb.sb.accepted}}" onChange="{{lb.sb.accept}}" style="width: 18px; height: 18px; margin: 0; accent-color: {{t.primary}}">
-                <span>I accept the license of the Azure Service Bus emulator and of the database it runs on</span>
-              </label>
-              <span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">The license is Microsoft's and it is yours to accept: this app never accepts it for you. <span style="color: {{t.primary}}; text-decoration: underline">Read the license</span></span>
-            </sc-if>
-            <sc-if value="{{lb.sb.failed}}" hint-placeholder-val="{{false}}">
-              <section aria-label="Error" style="display: flex; align-items: flex-start; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px 16px; border-radius: 8px; background: {{t.errorContainer}}; color: {{t.onErrorContainer}}">
-                <span style="flex: 1 1 240px"><strong>It did not start.</strong> {{lb.sb.error}}</span>
-                <button type="button" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{t.outline}}; border-radius: 999px; background: transparent; color: {{t.primary}}; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; border-color: currentColor; color: inherit">Try again</button>
-              </section>
-            </sc-if>
-            <sc-if value="{{lb.sb.running}}" hint-placeholder-val="{{false}}">
-              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
-                <button type="button" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{t.outline}}; border-radius: 999px; background: transparent; color: {{t.primary}}; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer">Open in Connections</button>
-                <button type="button" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{t.outline}}; border-radius: 999px; background: transparent; color: {{t.primary}}; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; color: {{t.error}}">Delete its data</button>
+        </sc-if>
+        <sc-for list="{{lb.list}}" as="b" hint-placeholder-count="2">
+          <div style="display: flex; align-items: flex-start; gap: 8px 12px; flex-wrap: wrap; min-height: 48px; padding: 12px 0; border-bottom: 1px solid {{t.outlineVariant}}">
+            <span style="flex: 0 0 168px; font-weight: 500; padding-top: 6px">{{b.name}}</span>
+            <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px; flex: 1 1 320px; min-width: 0">
+              <span>{{b.status}}</span>
+              <span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">{{b.what}}</span>
+              <sc-if value="{{b.license}}" hint-placeholder-val="{{false}}">
+                <label style="display: flex; align-items: center; gap: 10px; min-height: 32px; cursor: pointer">
+                  <input type="checkbox" checked="{{b.accepted}}" onChange="{{b.accept}}" style="width: 18px; height: 18px; margin: 0; accent-color: {{t.primary}}">
+                  <span>I accept the license of the Azure Service Bus emulator and of the database it runs on</span>
+                </label>
+                <span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">The license is Microsoft's and it is yours to accept: this app never accepts it for you. <span style="text-decoration: underline">Read the license</span></span>
+              </sc-if>
+              <sc-if value="{{b.failed}}" hint-placeholder-val="{{false}}">
+                <section aria-label="Error" style="display: flex; align-items: flex-start; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px 16px; border-radius: 8px; background: {{t.errorContainer}}; color: {{t.onErrorContainer}}">
+                  <span><strong>It did not start.</strong> {{b.error}}</span>
+                </section>
+              </sc-if>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap">
+                <sc-if value="{{b.canAdd}}" hint-placeholder-val="{{true}}">
+                  <button type="button" aria-label="{{b.addLabel}}" disabled="{{b.addLocked}}" onClick="{{b.add}}" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 40px; box-sizing: border-box; padding: 0 24px; border: 0; border-radius: 999px; background: {{t.primary}}; color: {{t.onPrimary}}; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; opacity: {{b.addOpacity}}">Add</button>
+                </sc-if>
+                <sc-if value="{{b.canStart}}" hint-placeholder-val="{{false}}">
+                  <button type="button" aria-label="{{b.startLabel}}" onClick="{{b.start}}" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 40px; box-sizing: border-box; padding: 0 24px; border: 0; border-radius: 999px; background: {{t.primary}}; color: {{t.onPrimary}}; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer">{{b.startText}}</button>
+                  <button type="button" aria-label="{{b.removeLabel}}" onClick="{{b.remove}}" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 40px; box-sizing: border-box; padding: 0 20px; border: 1px solid {{t.outline}}; border-radius: 999px; background: transparent; color: {{t.primary}}; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; color: {{t.error}}">Remove</button>
+                </sc-if>
+                <sc-if value="{{b.running}}" hint-placeholder-val="{{false}}">
+                  <button type="button" aria-label="{{b.stopLabel}}" onClick="{{b.stop}}" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 40px; box-sizing: border-box; padding: 0 20px; border: 1px solid {{t.outline}}; border-radius: 999px; background: transparent; color: {{t.primary}}; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer">Stop</button>
+                  <button type="button" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 40px; box-sizing: border-box; padding: 0 20px; border: 1px solid {{t.outline}}; border-radius: 999px; background: transparent; color: {{t.primary}}; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer">Open in Connections</button>
+                </sc-if>
               </div>
-            </sc-if>
+            </div>
           </div>
-        </div>
-        <div style="display: flex; align-items: flex-start; gap: 8px 12px; flex-wrap: wrap; min-height: 48px; padding: 12px 0; border-bottom: 1px solid {{t.outlineVariant}}">
-          <span style="flex: 0 0 168px; font-weight: 500; padding-top: 6px">{{lb.rabbit.name}}</span>
-          <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px; flex: 1 1 320px; min-width: 0">
-            <button type="button" role="switch" aria-checked="{{lb.rabbit.checked}}" aria-label="{{lb.rabbit.switchLabel}}" disabled="{{lb.rabbit.locked}}" onClick="{{lb.rabbit.toggle}}" class="hov" style="display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 18px 0 12px; border: 1px solid {{t.outline}}; border-radius: 999px; background: {{lb.rabbit.switchBg}}; color: {{lb.rabbit.switchFg}}; opacity: {{lb.rabbit.opacity}}; font: inherit; font-weight: 600; cursor: pointer">{{lb.rabbit.switchText}}</button>
-            <span>{{lb.rabbit.status}}</span>
-            <span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">{{lb.rabbit.what}}</span>
-            <sc-if value="{{lb.rabbit.license}}" hint-placeholder-val="{{false}}">
-              <label style="display: flex; align-items: center; gap: 10px; min-height: 32px; cursor: pointer">
-                <input type="checkbox" checked="{{lb.rabbit.accepted}}" onChange="{{lb.rabbit.accept}}" style="width: 18px; height: 18px; margin: 0; accent-color: {{t.primary}}">
-                <span>I accept the license of the Azure Service Bus emulator and of the database it runs on</span>
-              </label>
-              <span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">The license is Microsoft's and it is yours to accept: this app never accepts it for you. <span style="color: {{t.primary}}; text-decoration: underline">Read the license</span></span>
-            </sc-if>
-            <sc-if value="{{lb.rabbit.failed}}" hint-placeholder-val="{{false}}">
-              <section aria-label="Error" style="display: flex; align-items: flex-start; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px 16px; border-radius: 8px; background: {{t.errorContainer}}; color: {{t.onErrorContainer}}">
-                <span style="flex: 1 1 240px"><strong>It did not start.</strong> {{lb.rabbit.error}}</span>
-                <button type="button" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{t.outline}}; border-radius: 999px; background: transparent; color: {{t.primary}}; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; border-color: currentColor; color: inherit">Try again</button>
-              </section>
-            </sc-if>
-            <sc-if value="{{lb.rabbit.running}}" hint-placeholder-val="{{false}}">
-              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
-                <button type="button" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{t.outline}}; border-radius: 999px; background: transparent; color: {{t.primary}}; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer">Open in Connections</button>
-                <button type="button" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{t.outline}}; border-radius: 999px; background: transparent; color: {{t.primary}}; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; color: {{t.error}}">Delete its data</button>
-              </div>
-            </sc-if>
-          </div>
-        </div>
-        <p style="margin: 8px 0 0; font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">Each broker starts only when you turn it on, one without the other, and nothing starts with the app. Both listen on this computer only. A broker stops when you turn it off or quit the app; its data stays until you delete it. The first start downloads the images: about 2 GB for the Service Bus emulator, about 200 MB for RabbitMQ.</p>
+        </sc-for>
+        <p style="margin: 8px 0 0; font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">Add downloads the images and creates the containers, stopped, and adds the connection: about 2 GB for the Service Bus emulator, about 200 MB for RabbitMQ. A broker runs only after Start, one without the other, and nothing starts with the app. Both listen on this computer only. A broker stops when you press Stop or quit the app. Remove deletes its containers and its data; the connection and the downloaded images stay.</p>
       </div>
+      </sc-if>
     </section>
 
     <section aria-label="Developer" style="display: flex; gap: 16px 32px; flex-wrap: wrap; padding: 24px 0; border-top: 1px solid {{t.outlineVariant}}">
       <div style="flex: 0 0 200px">
-        <h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 500">Developer</h2>
+        <h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 500"><button type="button" aria-expanded="{{grp.developer.expanded}}" onClick="{{grp.developer.toggle}}" class="hov" style="display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: -8px 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer">Developer<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-left: auto; transform: rotate({{grp.developer.turn}})"><path d="M6 9l6 6 6-6"></path></svg></button></h2>
       </div>
+      <sc-if value="{{grp.developer.shown}}" hint-placeholder-val="{{false}}">
       <div style="display: flex; flex-direction: column; flex: 1 1 520px; min-width: 0">
         <div style="display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; min-height: 48px; padding: 8px 0; border-bottom: 1px solid {{t.outlineVariant}}">
           <span style="flex: 0 0 168px; font-weight: 500">Developer mode</span>
@@ -663,6 +656,7 @@ input::placeholder{color:currentColor;opacity:.72}
         </div>
         <p style="margin: 8px 0 0; font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">The developer tools show every request the page makes to the local API, with its key. Close them before you share your screen.</p>
       </div>
+      </sc-if>
     </section>
 
     <section aria-label="About" style="display: flex; gap: 16px 32px; flex-wrap: wrap; padding: 24px 0; border-top: 1px solid {{t.outlineVariant}}">
@@ -817,7 +811,7 @@ input::placeholder{color:currentColor;opacity:.72}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light","section":"Preview"},"state":{"editor":"enum","options":["upToDate","available","downloading","ready","failed","cannotSelfUpdate","bugReport","clearConfirm"],"default":"upToDate","section":"Preview"},"environment":{"editor":"enum","options":["production","development"],"default":"production","section":"Preview"},"mcp":{"editor":"enum","options":["active","inactive","offerConnection","askedToRead","askedToSend","askedToDelete"],"default":"active","section":"Preview"},"brokers":{"editor":"enum","options":["off","noDocker","starting","running","failed"],"default":"off","section":"Preview"},"$preview":{"width":1280,"height":4560}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light","section":"Preview"},"state":{"editor":"enum","options":["upToDate","available","downloading","ready","failed","cannotSelfUpdate","bugReport","clearConfirm"],"default":"upToDate","section":"Preview"},"environment":{"editor":"enum","options":["production","development"],"default":"production","section":"Preview"},"mcp":{"editor":"enum","options":["active","inactive","offerConnection","askedToRead","askedToSend","askedToDelete"],"default":"active","section":"Preview"},"brokers":{"editor":"enum","options":["notAdded","noDocker","adding","stopped","starting","running","failed"],"default":"notAdded","section":"Preview"},"$preview":{"width":1280,"height":4560}}'>
 const LIGHT = { surface:'#f9f9ff', surfaceLow:'#f2f3fa', surfaceContainer:'#ecedf4', surfaceHigh:'#e6e8ee',
   onSurface:'#191c20', onSurfaceVariant:'#43474e', outline:'#73777f', outlineVariant:'#c3c6cf',
   primary:'#005cbb', onPrimary:'#ffffff', primaryContainer:'#d7e3ff', onPrimaryContainer:'#001b3f',
@@ -835,8 +829,8 @@ const DARK = { surface:'#111318', surfaceLow:'#191c20', surfaceContainer:'#1d202
 
 const MCP_LEVELS = ['Not offered', 'Read', 'Read and send', 'Read, send and remove'];
 const MCP_ROWS = [
-  { id: 'rabbit', name: 'Local RabbitMQ', where: 'Local brokers, Development. localhost:5672', level: 3, local: true },
-  { id: 'emulator', name: 'Local Service Bus', where: 'Local brokers, Development. The emulator on localhost:5673', level: 3, local: true },
+  { id: 'rabbit', name: 'Local RabbitMQ', where: 'Local brokers, Development. localhost:5682', level: 3, local: true },
+  { id: 'emulator', name: 'Local Service Bus', where: 'Local brokers, Development. The emulator on localhost:5683', level: 3, local: true },
   { id: 'dev', name: 'contoso-dev', where: 'Contoso, Development. contoso-dev.servicebus.windows.net', level: 2 },
   { id: 'prod', name: 'contoso-prod', where: 'Contoso, Production. contoso-prod.servicebus.windows.net', level: 0, production: true },
   { id: 'fab-dev', name: 'fabrikam-dev', where: 'Fabrikam, Development. fabrikam-dev.servicebus.windows.net', level: 0 },
@@ -898,37 +892,53 @@ class Component extends DCLogic {
       ? { bg: LIGHT.surface, fg: LIGHT.onSurface, action: LIGHT.primary }
       : { bg: LIGHT.onSurface, fg: LIGHT.surface, action: DARK.primary };
 
-    const lbView = this.props.brokers ?? 'off';
-    const lbOn = s.lbOn ?? {};
-    const lbAccepted = s.lbAccepted ?? (lbView === 'starting' || lbView === 'running');
-    const lbBroker = (key, name, what, license, connection, failure) => {
-      const noDocker = lbView === 'noDocker';
-      const fromView = lbView === 'running' || (lbView === 'starting' && key === 'sb');
-      const on = !noDocker && (lbOn[key] ?? fromView);
-      const starting = on && lbView === 'starting';
-      const failed = lbView === 'failed' && key === 'rabbit' && lbOn[key] === undefined;
-      const locked = noDocker || (license && !lbAccepted);
+    const lbView = this.props.brokers ?? 'notAdded';
+    const lbFrom = { notAdded: ['notAdded', 'notAdded'], noDocker: ['notAdded', 'notAdded'], adding: ['adding', 'notAdded'], stopped: ['stopped', 'stopped'], starting: ['starting', 'stopped'], running: ['running', 'running'], failed: ['stopped', 'failed'] }[lbView] ?? ['notAdded', 'notAdded'];
+    const lbSt = s.lbSt ?? {};
+    const lbAccepted = s.lbAccepted ?? (lbView !== 'notAdded' && lbView !== 'noDocker');
+    const lbNoDocker = lbView === 'noDocker';
+    const lbSet = (key, value) => this.setState({ lbSt: { ...lbSt, [key]: value }, lbAsked: true });
+    const lbBroker = (key, index, name, what, license, connection, failure) => {
+      const st = lbSt[key] ?? lbFrom[index];
+      const locked = license && !lbAccepted;
       return {
-        name, what, license, accepted: lbAccepted, accept: () => this.setState({ lbAccepted: !lbAccepted }),
-        checked: on ? 'true' : 'false', locked, opacity: locked ? 0.5 : 1,
-        switchLabel: 'Run a local ' + name + ' in Docker',
-        switchText: starting ? 'Starting' : on ? 'Running' : 'Off',
-        switchBg: on ? t.secondaryContainer : 'transparent', switchFg: on ? t.onSecondaryContainer : t.onSurface,
-        toggle: () => { if (!locked) this.setState({ lbOn: { ...lbOn, [key]: !on } }); },
-        status: noDocker ? 'Needs Docker.'
-          : failed ? 'Off.'
-          : starting ? 'Starting: downloading the images, then waiting for the broker to answer. This can take a few minutes the first time.'
-          : on ? 'Running since 10:41. The connection "' + connection + '" is in Connections.'
-          : license && !lbAccepted ? 'Off. Accept the license below to turn it on.' : 'Off.',
-        failed, error: failure, running: on && !starting,
+        name, what, error: failure,
+        license: license && st === 'notAdded', accepted: lbAccepted, accept: () => this.setState({ lbAccepted: !lbAccepted }),
+        canAdd: st === 'notAdded', addLocked: locked, addOpacity: locked ? 0.5 : 1, addLabel: 'Add a local ' + name + ' to Docker',
+        add: () => { if (locked) return; if (lbNoDocker) { this.setState({ lbAsked: true }); return; } lbSet(key, 'adding'); setTimeout(() => this.setState(now => ({ lbSt: { ...(now.lbSt ?? {}), [key]: 'stopped' } })), 1800); },
+        canStart: st === 'stopped' || st === 'failed', startText: st === 'failed' ? 'Try again' : 'Start', startLabel: 'Start the local ' + name,
+        start: () => { lbSet(key, 'starting'); setTimeout(() => this.setState(now => ({ lbSt: { ...(now.lbSt ?? {}), [key]: 'running' } })), 1500); },
+        removeLabel: 'Remove the local ' + name + ' and its data', remove: () => lbSet(key, 'notAdded'),
+        running: st === 'running', stopLabel: 'Stop the local ' + name, stop: () => lbSet(key, 'stopped'),
+        failed: st === 'failed',
+        status: st === 'adding' ? 'Adding: downloading the images and creating the containers. This can take a few minutes.'
+          : st === 'starting' ? 'Starting: waiting for the broker to answer.'
+          : st === 'running' ? 'Running since 10:41. The connection "' + connection + '" is in Connections.'
+          : st === 'stopped' ? 'Added, stopped. The connection "' + connection + '" is in Connections.'
+          : st === 'failed' ? 'Added, stopped.'
+          : locked ? 'Not added. Accept the license below to add it.' : 'Not added.',
       };
     };
     const lb = {
-      noDocker: lbView === 'noDocker',
-      docker: lbView === 'noDocker' ? 'Docker was not found on this computer, or it is not running.' : 'Docker is running on this computer.',
-      sb: lbBroker('sb', 'Azure Service Bus', 'The emulator Microsoft publishes, with the database it needs. It is an emulator: it reports no message counts and does not fail the way the real service does.', true, 'Local Service Bus', ''),
-      rabbit: lbBroker('rabbit', 'RabbitMQ', 'A real RabbitMQ with its management screen. The app writes a password of its own for it and never uses the guest account.', false, 'Local RabbitMQ', 'Port 5672 is in use by another program on this computer. Stop that program, or the RabbitMQ it belongs to, and try again.'),
+      dockerShown: lbNoDocker ? (s.lbAsked ?? true) : (s.lbAsked ?? lbView !== 'notAdded'),
+      noDocker: lbNoDocker,
+      docker: lbNoDocker ? 'Docker was not found on this computer, or it is not running.' : 'Docker is running on this computer.',
+      list: [
+        lbBroker('sb', 0, 'Azure Service Bus', 'The emulator Microsoft publishes, with the database it needs. It is an emulator: it reports no message counts and does not fail the way the real service does.', true, 'Local Service Bus', 'Port 5683 is in use by another program on this computer. Stop that program and try again.'),
+        lbBroker('rabbit', 1, 'RabbitMQ', 'A real RabbitMQ with its management screen. The app writes a password of its own for it and never uses the guest account.', false, 'Local RabbitMQ', 'Port 5682 is in use by another program on this computer. Stop that program, or the RabbitMQ it belongs to, and try again.'),
+      ],
     };
+
+    const grpHidden = s.grpHidden ?? {};
+    const grpTell = ['available', 'downloading', 'ready', 'failed', 'cannotSelfUpdate'].includes(this.props.state ?? 'upToDate');
+    const grpOf = (key) => {
+      const hidden = (grpHidden[key] ?? true) && !(key === 'updates' && grpTell);
+      return {
+        shown: !hidden, hidden, expanded: hidden ? 'false' : 'true', turn: hidden ? '-90deg' : '0deg',
+        toggle: () => this.setState({ grpHidden: { ...grpHidden, [key]: !hidden } }),
+      };
+    };
+    const grp = { updates: grpOf('updates'), data: grpOf('data'), mcp: grpOf('mcp'), brokers: grpOf('brokers'), developer: grpOf('developer') };
 
     const mcpView = this.props.mcp ?? 'active';
     const mcpOn = s.mcpOn ?? (mcpView !== 'inactive');
@@ -1040,7 +1050,7 @@ class Component extends DCLogic {
       agreedUp: !!s.agreedUp, toggleAgreeUp: () => this.setState({ agreedUp: !s.agreedUp }), cannotDownload: !s.agreedUp,
       upBg: s.agreedUp ? t.primary : t.surfaceHigh, upFg: s.agreedUp ? t.onPrimary : t.onSurfaceVariant, upCursor: s.agreedUp ? 'pointer' : 'not-allowed',
       retryUpdate: () => this.setState({ upd: 'downloading' }),
-      lb,
+      lb, grp,
       devMode, toggleDev: () => this.setState({ dev: !devMode }),
       historyOn, toggleHistory: () => this.setState({ history: !historyOn }),
       keepOpts: seg([['1', '1 day'], ['7', '7 days'], ['30', '30 days'], ['90', '90 days']], keep, v => this.setState({ keep: v })),

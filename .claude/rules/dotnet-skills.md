@@ -34,5 +34,5 @@ must be .NET 10. A skill or an agent is for the mechanics; what this codebase is
 `context/`.
 
 Not for this repo: `dotnet-blazor`, `dotnet-maui` (the UI is Angular and Electron under
-`web-app/`, driven by npm); `dotnet-data` (no database: storage is one JSON file);
+`web-app/`, driven by npm); `dotnet-data` (no database server and no EF Core: storage is one JSON file, and the Monitoring history is one SQLite file read with `Microsoft.Data.Sqlite`);
 `dotnet-test:writing-mstest-tests` and `dotnet-test:mtp-hot-reload` (the tests are xUnit on VSTest).

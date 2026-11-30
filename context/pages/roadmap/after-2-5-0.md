@@ -61,9 +61,10 @@ The owner wants an assistant to reach the brokers through the app, the way an ID
 
 ## 5. Features decided or waiting for the owner
 
-- The Monitoring history in SQLite, decided ([[pages/roadmap/settings-data-and-updates]]).
+- The Monitoring history in SQLite, decided ([[pages/roadmap/settings-data-and-updates]]). The setting, the file, its deletion and the record of operations with its table on Monitoring, the processed counts with their two cards and the chart per hour over the kept count readings were built on 2026-11-24. Azure Monitor as the source for Azure Service Bus is not.
 - Send many messages, and the sort of the loaded list. **The artboards wait for the owner's opinion.**
-- **Local test brokers, asked on 2026-11-20.** A group in Settings that starts an Azure Service Bus emulator and a RabbitMQ in Docker, each by its own switch, off by default, and adds its connection. The owner's conditions: Docker only, nothing installed on the computer; neither starts unless the user turns it on; without Docker the switches cannot be turned on and the group says why. The emulator's license is accepted by the user, never by the app. Drawn on the Settings artboard as "Local test brokers", design, not built. **Waits for the owner's word on the drawing.**
+- **Local test brokers, asked on 2026-11-20.** A group in Settings that starts an Azure Service Bus emulator and a RabbitMQ in Docker, each by its own switch, off by default, and adds its connection. The owner's conditions: Docker only, nothing installed on the computer; neither starts unless the user turns it on; without Docker the switches cannot be turned on and the group says why. The emulator's license is accepted by the user, never by the app. Drawn on the Settings artboard as "Local test brokers", design, not built. The owner asked to build it on 2026-11-23; the decision record is accepted: [[pages/decisions/0009-local-test-brokers-in-docker]]. The backend was built on 2026-11-23 and the group of Settings on 2026-11-24: [[pages/services/web-app/features-settings-local-brokers]].
+- **Groups of Settings that open on a click, asked on 2026-11-23.** Updates, Data, MCP server, Local test brokers and Developer open and close with a click on their name and start closed; Appearance and About stay open. Drawn on the Settings artboard.
 - Keep the sign-in across launches; a second confirmation on Restart to Update; the steps of Add Connection clickable. **Owner decisions.**
 
 ## 6. Performance and cleanup

@@ -6,7 +6,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Subscription } from 'rxjs';
 import { DefinitionCounts } from '../../core/models';
-import { ConnectionService, DefinitionsService, MessageExportService, TreeDataBuilderService, countDefinitions, describeCounts } from '../../core/services';
+import { ConnectionService, DefinitionsService, MessageExportService, TreeDataBuilderService, countDefinitions, describeCounts, injectConnectionId, injectFor } from '../../core/services';
 import { connectionContext } from './connection-context';
 import { EnvironmentLineComponent } from '../../shared/environment-line.component';
 
@@ -88,7 +88,7 @@ export function definitionsFileName(namespace: string | undefined): string {
   `]
 })
 export class ExportDefinitionsDialogComponent implements OnDestroy {
-  private readonly definitions = inject(DefinitionsService);
+  private readonly definitions = injectFor(DefinitionsService);
   private readonly files = inject(MessageExportService);
   private readonly dialogRef = inject(MatDialogRef<ExportDefinitionsDialogComponent>);
 
@@ -97,7 +97,7 @@ export class ExportDefinitionsDialogComponent implements OnDestroy {
   readonly state = signal<'ready' | 'exporting' | 'done' | 'error'>('ready');
   readonly summary = signal('');
   /** Queues, topics and subscriptions as the tree read them in a whole build, then all four as the export read them; null when the tree's counts cannot be trusted. */
-  readonly counts = signal<Partial<DefinitionCounts> | null>(inject(TreeDataBuilderService).wholeCounts());
+  readonly counts = signal<Partial<DefinitionCounts> | null>(inject(TreeDataBuilderService).wholeCounts(injectConnectionId()));
   /** The four counts as the artboard draws them, said as not yet counted before the read. */
   readonly countFacts = computed(() => {
     const counts = this.counts();

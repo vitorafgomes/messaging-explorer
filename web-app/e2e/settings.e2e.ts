@@ -34,6 +34,19 @@ test.describe('Settings', () => {
     await expect(page).toHaveURL(/#\/settings$/);
     await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
 
+    const updates = page.getByRole('button', { name: 'Updates', exact: true });
+    const data = page.getByRole('button', { name: 'Data', exact: true });
+    for (const name of ['Updates', 'Data', 'MCP server', 'Developer']) {
+      const group = page.getByRole('button', { name, exact: true });
+      if (name !== 'MCP server' || await group.count()) await expect(group, `${name} starts closed`).toHaveAttribute('aria-expanded', 'false');
+    }
+    await expect(page.getByTestId('current-version'), 'nothing of Updates shows while it is closed').toHaveCount(0);
+    await expect(page.getByTestId('about'), 'About is always open').toContainText(`${SAMPLE_VERSION}, Stable channel`);
+    await shoot(page, 'settings-groups-closed');
+
+    await updates.focus();
+    await page.keyboard.press('Enter');
+    await expect(updates, 'Enter on the name opens Updates').toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('current-version')).toHaveText(SAMPLE_VERSION);
     await expect(page.getByTestId('about')).toContainText(`${SAMPLE_VERSION}, Stable channel`);
     await expect(page.getByTestId('about')).not.toContainText('API');
@@ -50,6 +63,9 @@ test.describe('Settings', () => {
     await expect(page.getByRole('link', { name: 'Version 2.5.0 is available: open Settings' })).toBeVisible();
     await shoot(page, 'settings-update-available');
 
+    await data.focus();
+    await page.keyboard.press('Space');
+    await expect(data, 'Space on the name opens Data').toHaveAttribute('aria-expanded', 'true');
     await page.getByRole('button', { name: 'Clear all data' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('No broker is touched.');
@@ -57,6 +73,31 @@ test.describe('Settings', () => {
     await shoot(page, 'settings-clear-all-data');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
+  });
+
+  test('Data keeps a Monitoring history only once the box is ticked, and then shows the period and the file', async ({ page }) => {
+    let state = { enabled: false, keepDays: 7, file: '/home/someone/.config/messaging-explorer/data/history.db', sizeBytes: 3355443, oldestRecord: '2026-11-09T10:00:00Z', operations: 1214, countReadings: 2016 };
+    await page.route('**/api/history**', async route => {
+      const request = route.request();
+      if (request.method() === 'PUT') state = { ...state, ...request.postDataJSON() };
+      await route.fulfill({ json: state });
+    });
+    await open(page, 'settings');
+    await page.getByRole('button', { name: 'Data', exact: true }).click();
+
+    const row = page.getByTestId('history');
+    await expect(row).toContainText('Off unless you turn it on.');
+    await expect(page.getByTestId('history-block'), 'nothing of the history shows while it is off').toHaveCount(0);
+    await shoot(page, 'settings-history-off');
+
+    await row.getByRole('checkbox', { name: 'Keep a history on this computer' }).click();
+    const block = page.getByTestId('history-block');
+    await expect(block.getByRole('radio', { name: '7 days' })).toBeChecked();
+    await expect(block).toContainText('3.2 MB, oldest record Nov 9, 2026, 1,214 operations and 2,016 count readings.');
+    await expect(block.getByRole('button', { name: 'Delete history now' })).toBeVisible();
+    await block.getByRole('radio', { name: '90 days' }).click();
+    await expect(block.getByRole('radio', { name: '90 days' })).toBeChecked();
+    await shoot(page, 'settings-history-on');
   });
 });
 

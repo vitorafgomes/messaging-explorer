@@ -50,7 +50,7 @@ const DIALOGS: { name: string; component: Type<unknown>; data: unknown; where: s
 
 /** Any service the dialog reads and this spec does not care about: every call waits forever. */
 const idle = (known: Record<string, unknown> = {}) =>
-  new Proxy(known, { get: (target, key) => key in target ? target[key as string] : key === 'then' ? undefined : () => NEVER });
+  new Proxy(known, { get: (target, key, self) => key in target ? target[key as string] : key === 'then' ? undefined : key === 'on' ? () => self : () => NEVER });
 
 describe('the environment line in every dialog header the artboards draw it in: the chip, then "<entity> on <connection>"', () => {
   function render(component: Type<unknown>, data: unknown, environment: { name: string; isProduction?: boolean } | null): HTMLElement {

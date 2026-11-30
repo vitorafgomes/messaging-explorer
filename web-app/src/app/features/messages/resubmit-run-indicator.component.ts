@@ -1,10 +1,12 @@
-import { Component, inject, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { DecimalPipe } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { ResubmitRun, ResubmitRunService, formatDuration } from '../../core/services';
+import { ConnectionGroupService, ConnectionService, ResubmitRun, ResubmitRunService, formatDuration } from '../../core/services';
 import type { ContinuousResubmitDialogData } from './continuous-resubmit-dialog.component';
 
 const n = (value: number) => (value ?? 0).toLocaleString('en-US');
@@ -59,17 +61,30 @@ export class ResubmitRunIndicatorComponent {
   readonly runs = inject(ResubmitRunService);
   private readonly dialog = inject(MatDialog);
 
-  /**
-   * The environment of the active connection. A connection change stops every active run, so an
-   * active run is always on the active connection.
-   */
+  private readonly connections = inject(ConnectionService);
+  private readonly groups = inject(ConnectionGroupService);
+
+  /** The environment of the active connection, for the runs on it. */
   readonly environment = input<string | null | undefined>();
+
+  private readonly others = computed(() => [...new Set(this.runs.activeRuns().map(run => run.target.connectionId).filter(id => !!id && id !== this.connections.currentConnectionId))].sort().join('|'));
+
+  /** The environment of each stored connection, read while a run is on a connection that is not the active one. */
+  private readonly environments = toSignal(toObservable(this.others).pipe(switchMap(others => !others
+    ? of(new Map<string, string | undefined>())
+    : forkJoin([this.connections.getConnections(), this.groups.getGroups()]).pipe(
+        map(([stored, groups]) => new Map(stored.map(c => [c.id, groups.find(g => g.id === c.environmentId)?.name]))),
+        catchError(() => of(new Map<string, string | undefined>()))))), { initialValue: new Map<string, string | undefined>() });
 
   readonly percent = runPercent;
 
-  /** "Production, contoso.servicebus.windows.net.", or the connection alone with no environment. */
+  /**
+   * "Production, contoso.servicebus.windows.net.", or the connection alone with no environment. The environment is
+   * the one of the run's own connection, never the active one's for a run on another.
+   */
   where(run: ResubmitRun): string {
-    const environment = this.environment();
+    const id = run.target.connectionId;
+    const environment = id && id !== this.connections.currentConnectionId ? this.environments().get(id) : this.environment();
     return environment ? `${environment}, ${run.connection ?? 'an unnamed connection'}.` : `${run.connection ?? 'An unnamed connection'}.`;
   }
 
@@ -87,7 +102,8 @@ export class ResubmitRunIndicatorComponent {
     const data: ContinuousResubmitDialogData = {
       entityType: run.target.entityType,
       entityName: run.target.entityName,
-      topicName: run.target.topicName
+      topicName: run.target.topicName,
+      connectionId: run.target.connectionId
     };
     this.dialog.open(ContinuousResubmitDialogComponent, { width: '720px', maxWidth: '95vw', data });
   }

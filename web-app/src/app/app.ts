@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, OnInit, NgZone, HostListener, signal, DestroyRef, untracked } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { EMPTY, catchError, exhaustMap, filter, map, merge, of, switchMap, take, takeUntil, timer } from 'rxjs';
+import { EMPTY, catchError, exhaustMap, filter, firstValueFrom, map, merge, of, switchMap, take, takeUntil, timer } from 'rxjs';
 import { Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { AsyncPipe } from '@angular/common';
 import { MatToolbarModule } from '@angular/material/toolbar';
@@ -15,7 +15,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
-import { ConnectionService, ConnectionGroupService, ThemeService, EntitySelectionService, DevSettingsService, ResubmitRunService } from './core/services';
+import { ConnectionService, ConnectionGroupService, ThemeService, EntitySelectionService, DevSettingsService, HiddenConnectionsService, OtherConnectionsAlertsService, ResubmitRunService } from './core/services';
 import { AppLogService } from './core/services/app-log.service';
 import { DeadLetterNotificationService, DeadLetterAlert } from './core/services/dead-letter-notification.service';
 import { BugReportService } from './shared/bug-report.service';
@@ -25,6 +25,7 @@ import { McpRequestDialogComponent, McpRequestOutcome } from './features/setting
 import { McpAppSettingsService } from './features/settings/mcp-app-settings.service';
 import { ResubmitRunIndicatorComponent, runPercent, runSummary } from './features/messages/resubmit-run-indicator.component';
 import { EnvironmentChipComponent } from './shared/environment-chip.component';
+import { OpenConnectionsMenuComponent } from './features/connections/open-connections-menu.component';
 import { readConnectionContext } from './features/entities/connection-context';
 
 interface NavItem {
@@ -37,6 +38,7 @@ interface NavItem {
 @Component({
   selector: 'app-root',
   imports: [
+    OpenConnectionsMenuComponent,
     RouterOutlet,
     RouterLink,
     RouterLinkActive,
@@ -61,6 +63,7 @@ interface NavItem {
 })
 export class App implements OnInit {
   private connectionService = inject(ConnectionService);
+  private readonly hiddenConnections = inject(HiddenConnectionsService);
   private groupService = inject(ConnectionGroupService);
   private router = inject(Router);
   private selectionService = inject(EntitySelectionService);
@@ -70,12 +73,22 @@ export class App implements OnInit {
   readonly devSettingsService = inject(DevSettingsService);
   private snackBar = inject(MatSnackBar);
   readonly dlqService = inject(DeadLetterNotificationService);
+  private readonly otherAlerts = inject(OtherConnectionsAlertsService, { optional: true });
   readonly runs = inject(ResubmitRunService);
   readonly runPercent = runPercent;
   /** How many resubmits run; the desktop shell is told each change, so quitting asks first while one runs. */
   private readonly activeRunCount = computed(() => this.runs.activeRuns().length);
 
   connectionStatus$ = this.connectionService.connectionStatus$;
+  /**
+   * "2 connected, 1 shown" while several connections are open, for the toolbar; empty with one or none. While it is
+   * shown the toolbar names no single environment or broker: each block of Entities names its own.
+   */
+  readonly openSummary = computed(() => {
+    const open = this.connectionService.open().filter(o => !!o.connectionId);
+    return open.length > 1 ? `${open.length} connected, ${open.filter(o => !this.hiddenConnections.isHidden(o.connectionId!)).length} shown` : '';
+  });
+
   /** Whether a connection is active, for the links that need one. */
   readonly connected = toSignal(this.connectionStatus$.pipe(map(status => status.connected)), { initialValue: false });
 
@@ -124,14 +137,14 @@ export class App implements OnInit {
     { label: 'Monitoring', route: '/monitoring', needsConnection: true },
   ];
 
-  /** The name of the Notifications button: the resubmit run while one is active, else how many subscriptions hold dead-letter messages. */
+  /** The name of the Notifications button: the resubmit run while one is active, else how many queues and subscriptions hold dead-letter messages. */
   readonly notificationsLabel = computed(() => {
     const active = this.runs.activeRuns();
     if (active.length === 1) return `Notifications: ${runSummary(active[0])}`;
     if (active.length > 1) return `Notifications: ${active.length} resubmit runs`;
     const count = this.dlqService.alertCount();
     if (count === 0) return 'Notifications';
-    return `Notifications: ${count} subscription${count === 1 ? '' : 's'} with dead-letter messages`;
+    return `Notifications: ${count} entit${count === 1 ? 'y' : 'ies'} with dead-letter messages`;
   });
 
   /**
@@ -144,6 +157,10 @@ export class App implements OnInit {
     effect(() => {
       const count = this.activeRunCount();
       untracked(() => (window as any).electronAPI?.setActiveRuns?.(count));
+    });
+    effect(() => {
+      this.connectionService.open();
+      untracked(() => (window as any).electronAPI?.connectionsChanged?.());
     });
     this.destroyRef.onDestroy(() => this.openRequest?.ref.close());
     toObservable(this.asking).pipe(
@@ -169,6 +186,7 @@ export class App implements OnInit {
   }
 
   ngOnInit() {
+    this.otherAlerts?.watch();
     this.themeService.initialize();
     this.devSettingsService.initialize();
     this.bugReport.startCapture();
@@ -191,11 +209,21 @@ export class App implements OnInit {
     }
   }
 
+  /** Opens the queue or the subscription of an alert; one of another open connection makes that connection the one the app works on first, closing none. */
   onNotificationClick(alert: DeadLetterAlert) {
-    this.router.navigate(['/entities']).then(() => {
-      setTimeout(() => {
-        this.selectionService.navigateToSubscription(alert.topicName, alert.subscriptionName);
-      }, 100);
+    const switched = alert.connectionId ? firstValueFrom(this.connectionService.activate(alert.connectionId)).then(() => true, () => false) : Promise.resolve(true);
+    switched.then(ok => {
+      if (!ok) {
+        this.snackBar.open(`${alert.connectionName ?? 'That connection'} is no longer connected.`, 'Close', { duration: 5000 });
+        this.connectionService.refreshOpen();
+        return;
+      }
+      this.router.navigate(['/entities']).then(() => {
+        setTimeout(() => {
+          if (alert.queueName) this.selectionService.navigateToQueue(alert.queueName, alert.connectionId);
+          else this.selectionService.navigateToSubscription(alert.topicName, alert.subscriptionName, alert.connectionId);
+        }, 100);
+      });
     });
   }
 
@@ -250,7 +278,12 @@ export class App implements OnInit {
 
     if (electronAPI.onChangeConnection) {
       electronAPI.onChangeConnection((connectionId: string) => {
-        this.ngZone.run(() => this.connectionService.connect(connectionId).subscribe());
+        this.ngZone.run(() => (this.connectionService.isOpen(connectionId) ? this.connectionService.activate(connectionId) : this.connectionService.connect(connectionId)).subscribe({
+          error: () => {
+            this.snackBar.open('The connection picked in the tray could not be opened.', 'Close', { duration: 5000 });
+            this.connectionService.refreshOpen();
+          }
+        }));
       });
     }
   }

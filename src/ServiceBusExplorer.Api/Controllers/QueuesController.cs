@@ -1,3 +1,4 @@
+using ServiceBusExplorer.Api.Connections;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using ServiceBusExplorer.Core.Abstractions;
@@ -20,7 +21,7 @@ public class QueuesController : ControllerBase
     /// Gets the current messaging provider from ConnectionsController.
     /// Returns null if no provider is connected.
     /// </summary>
-    private static IMessagingProvider? GetProvider() => ConnectionsController.GetCurrentProvider();
+    private IMessagingProvider? GetProvider() => RequestConnection.Of(HttpContext, ConnectionsController.Registry).Provider;
 
     /// <summary>
     /// Returns a BadRequest response indicating no provider is connected.
@@ -245,7 +246,7 @@ public class QueuesController : ControllerBase
     /// </summary>
     internal static async Task<ActionResult> SendBatch(ControllerBase controller, string name, List<SendMessageRequest> messages, CancellationToken cancellationToken)
     {
-        var provider = GetProvider();
+        var provider = RequestConnection.Of(controller.HttpContext, ConnectionsController.Registry).Provider;
         if (provider == null)
             return controller.BadRequest(new { message = "No messaging provider connected. Please connect to a provider first." });
         if (messages.Count is < 1 or > MaxSendBatch)
@@ -346,7 +347,7 @@ public class QueuesController : ControllerBase
     /// </summary>
     internal static async Task<ActionResult> DeferredBatch(ControllerBase controller, ILogger logger, string entityPath, DeferredBatchRequest request, Func<IMessagingProvider, Task<BatchOperationResult>> operation)
     {
-        var provider = GetProvider();
+        var provider = RequestConnection.Of(controller.HttpContext, ConnectionsController.Registry).Provider;
         if (provider == null)
             return controller.BadRequest(new { message = "No messaging provider connected. Please connect to a provider first." });
         if (!provider.Capabilities.SupportsDeferral)

@@ -36,6 +36,18 @@ describe('TopicService', () => {
     service = TestBed.inject(TopicService);
   });
 
+  it('a resubmit the automatic run asks for says so in its body, and one a person asks for carries no such member', () => {
+    service.resubmitDeadLetterMessages('sales', 'eu', [1], false, true).subscribe();
+    service.resubmitTransferDeadLetterMessages('sales', 'eu', [2], true, true).subscribe();
+    service.resubmitDeadLetterMessages('sales', 'eu', [3]).subscribe();
+
+    expect(apiPost.mock.calls).toEqual([
+      ['topics/sales/subscriptions/eu/deadletter/resubmit-batch', { sequenceNumbers: [1], newMessageIdOnDuplicateDetection: false, automatic: true }],
+      ['topics/sales/subscriptions/eu/transferdeadletter/resubmit-batch', { sequenceNumbers: [2], newMessageIdOnDuplicateDetection: true, automatic: true }],
+      ['topics/sales/subscriptions/eu/deadletter/resubmit-batch', { sequenceNumbers: [3], newMessageIdOnDuplicateDetection: false }],
+    ]);
+  });
+
   describe('the transfer dead-letter queue of a subscription is reached through its own routes', () => {
     it('peek, delete and resubmit go to .../subscriptions/{name}/transferdeadletter with the dead-letter bodies, each name as one segment', () => {
       service.peekTransferDeadLetterMessages('sales/eu', 'a#1', 5).subscribe();

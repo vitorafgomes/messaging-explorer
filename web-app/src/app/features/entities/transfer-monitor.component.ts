@@ -1,7 +1,7 @@
 import { Component, DestroyRef, OnInit, computed, inject, input, output } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Observable, catchError, defer, filter, map, of, switchMap, timer } from 'rxjs';
-import { EntityCounts, EntityCountsService, QueueService, TopicService } from '../../core/services';
+import { EntityCounts, EntityCountsService, QueueService, TopicService, injectForSelection } from '../../core/services';
 
 /**
  * Reads the selected queue or subscription every 3 seconds and emits its counts, so every display of that entity
@@ -14,8 +14,16 @@ import { EntityCounts, EntityCountsService, QueueService, TopicService } from '.
   template: ''
 })
 export class TransferMonitorComponent implements OnInit {
-  private queueService = inject(QueueService);
-  private topicService = inject(TopicService);
+  private readonly queuesOf = injectForSelection(QueueService);
+  private readonly topicsOf = injectForSelection(TopicService);
+
+  private get queueService(): QueueService {
+    return this.queuesOf();
+  }
+
+  private get topicService(): TopicService {
+    return this.topicsOf();
+  }
   private destroyRef = inject(DestroyRef);
 
   /** The topic of the subscription; absent for a queue. */

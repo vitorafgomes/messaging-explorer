@@ -1,4 +1,4 @@
-import {Component, OnInit, OnDestroy, inject, WritableSignal, signal, computed} from '@angular/core';
+import {Component, OnInit, OnDestroy, inject, input, WritableSignal, signal, computed, effect, untracked} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog } from '@angular/material/dialog';
@@ -8,7 +8,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import {finalize, Subject, Subscription} from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
-import { SubscriptionNodeData, TreeNode, getProviderMetadata } from '../../core/models';
+import { ProviderCapabilities, SubscriptionNodeData, TreeNode, getProviderMetadata, toProviderType } from '../../core/models';
 import { TreeDataBuilderService, EntitySelectionService, ConnectionService, LoggerService, DeadLetterNotificationService, ResubmitRunService, EntityCounts, EntityCountsService } from '../../core/services';
 import { ProviderService } from '../../core/services/provider.service';
 import { EntityFormDialogComponent, EntityFormDialogData } from './entity-form-dialog.component';
@@ -52,7 +52,7 @@ export const STATUS_MARKERS: Partial<Record<string, { icon: string; text: string
                 [attr.aria-expanded]="node.type === 'topic' ? isExpanded(node) : null"
                 (click)="selectNode(node)">
           <mat-icon class="node-icon" [fontIcon]="node.type === 'topic' ? 'campaign' : node.type === 'subscription' ? 'subdirectory_arrow_right' : 'inbox'" aria-hidden="true" />
-          <span class="node-name">{{ node.name }}</span>
+          <span class="node-name" [attr.title]="node.name">{{ node.name }}</span>
           @if (node.type !== 'subscription' && $any(node.data)?.patternDisplay; as pattern) {
             <span class="pattern-chip" [matTooltip]="$any(node.data)?.detectedPattern?.reason || pattern">{{ pattern }}</span>
           }
@@ -91,7 +91,7 @@ export const STATUS_MARKERS: Partial<Record<string, { icon: string; text: string
                 [matTooltip]="bindingKeysTooltip(node)"
                 (click)="openBoundQueue(node)">
           <mat-icon class="node-icon" fontIcon="subdirectory_arrow_right" aria-hidden="true" />
-          <span class="node-name">{{ boundName(node) }}</span>
+          <span class="node-name" [attr.title]="boundName(node)">{{ boundName(node) }}</span>
           @if (boundQueue(node); as queue) {
             <ng-container *ngTemplateOutlet="chips; context: { $implicit: queue }" />
           }
@@ -99,12 +99,18 @@ export const STATUS_MARKERS: Partial<Record<string, { icon: string; text: string
       </div>
     </ng-template>
     <div class="tree-container">
-      <div class="tree-header">
+      @if (actionError()) {
+        <p class="subscriptions-error" role="alert">{{ actionError() }}</p>
+      }
+      @if (!underBlocks() || (canUseDefinitions() && isConnected)) {
+      <div class="tree-header" [class.under-blocks]="underBlocks()">
+        @if (!underBlocks()) {
         <label class="filter">
           <mat-icon fontIcon="search" aria-hidden="true" />
           <input type="text" aria-label="Filter entities by name" placeholder="Filter by name" autocomplete="off"
-                 [value]="filter()" (input)="filter.set($any($event.target).value)">
+                 [value]="filter()" (input)="ownFilter.set($any($event.target).value)">
         </label>
+        }
         @if (canUseDefinitions() && isConnected) {
           <button mat-icon-button type="button" class="definitions-btn" aria-label="Export definitions" matTooltip="Export definitions" (click)="openExportDefinitions()">
             <mat-icon fontIcon="download" />
@@ -113,6 +119,7 @@ export const STATUS_MARKERS: Partial<Record<string, { icon: string; text: string
             <mat-icon fontIcon="upload" />
           </button>
         }
+        @if (!underBlocks()) {
         <button mat-icon-button type="button" class="refresh-btn"
                 (click)="loadTree()"
                 [disabled]="loading() || !isConnected"
@@ -120,7 +127,9 @@ export const STATUS_MARKERS: Partial<Record<string, { icon: string; text: string
                 matTooltip="Refresh entities">
           <mat-icon fontIcon="refresh" />
         </button>
+        }
       </div>
+      }
 
       @if (!isConnected) {
         <div class="tree-empty">
@@ -181,8 +190,48 @@ export const STATUS_MARKERS: Partial<Record<string, { icon: string; text: string
 })
 export class EntitiesTreeComponent implements OnInit, OnDestroy {
   private treeDataBuilder = inject(TreeDataBuilderService);
+  /**
+   * The open connection whose entities this tree lists, when Entities shows one tree for each open connection;
+   * absent for the one tree of the connection the app works on.
+   */
+  readonly connectionId = input<string>();
   /** Whether the tree shown is still waiting for the subscriptions of its topics. */
-  readonly readingSubscriptions = () => this.treeDataBuilder.readingSubscriptions?.() === true;
+  readonly readingSubscriptions = () => (this.connectionId() ? this.treeDataBuilder.isReading(this.connectionId()) : this.treeDataBuilder.readingSubscriptions?.()) === true;
+  /** What an action on a connection that could not be made the active one says. */
+  readonly actionError = signal('');
+  /** What the broker of this tree's own connection can do, read from that connection; null until it answers or when it cannot be read. */
+  private readonly ownCapabilities = signal<ProviderCapabilities | null>(null);
+
+  /** Whether this tree lists the connection the app works on; always for the one tree that names none. */
+  private isActive(): boolean {
+    return !this.connectionId() || this.connectionId() === this.connectionService.currentConnectionId;
+  }
+
+  /** What the broker of this tree can do: its own connection's, else the connected broker's. */
+  private capabilities(): ProviderCapabilities | null | undefined {
+    return this.connectionId() ? this.ownCapabilities() : this.providerService.capabilities();
+  }
+
+  /**
+   * Does something on the connection of this tree. The panel, the dialogs and the words of the app follow the
+   * connection the app works on, so another connection is made that one first; when it cannot be, nothing is done
+   * and the tree says so.
+   */
+  private onMine(action: () => void): void {
+    const id = this.connectionId();
+    if (!id || this.isActive()) {
+      action();
+      return;
+    }
+    this.actionError.set('');
+    this.connectionService.activate(id).subscribe({
+      next: action,
+      error: () => {
+        this.actionError.set('Could not switch to this connection, so nothing was done.');
+        this.connectionService.refreshOpen();
+      }
+    });
+  }
   private selectionService = inject(EntitySelectionService);
   private connectionService = inject(ConnectionService);
   private readonly resubmitRuns = inject(ResubmitRunService);
@@ -195,7 +244,8 @@ export class EntitiesTreeComponent implements OnInit, OnDestroy {
       entityType: node.type,
       entityName: node.name,
       topicName: node.type === 'subscription' ? node.parent?.name ?? (node.data as SubscriptionNodeData | undefined)?.topicName : undefined,
-      subQueue: 'deadletter'
+      subQueue: 'deadletter',
+      ...(this.connectionId() ? { connectionId: this.connectionId() } : {})
     })?.isActive();
   }
   private logger = inject(LoggerService);
@@ -207,7 +257,9 @@ export class EntitiesTreeComponent implements OnInit, OnDestroy {
   /** Create is offered only when the connected broker's API explicitly declares entity administration. */
   /** The connected broker's words for topics and subscriptions: Exchanges and bindings on RabbitMQ. */
   terms() {
-    return getProviderMetadata(this.providerService.selectedProvider).terms;
+    const id = this.connectionId();
+    const own = id ? this.connectionService.open().find(open => open.connectionId === id) : undefined;
+    return getProviderMetadata(own ? toProviderType(own.providerType) : this.providerService.selectedProvider).terms;
   }
 
   /** On RabbitMQ a row under an exchange is a binding, not a second copy of its queue. */
@@ -257,7 +309,7 @@ export class EntitiesTreeComponent implements OnInit, OnDestroy {
 
   /** Selects the queue a binding feeds, so it opens as a queue; the binding itself when the broker listed no such queue. */
   openBoundQueue(binding: TreeNode) {
-    this.selectionService.select(this.boundQueue(binding) ?? binding);
+    this.onMine(() => this.selectionService.select(this.boundQueue(binding) ?? binding));
   }
 
   /** A binding row is the current row when the queue it feeds is the one selected. */
@@ -277,15 +329,30 @@ export class EntitiesTreeComponent implements OnInit, OnDestroy {
     return children.filter(queue => !bound.has(queue.name));
   }
 
-  readonly canCreate = computed(() => this.providerService.capabilities()?.supportsEntityUpdate === true);
+  readonly canCreate = computed(() => this.capabilities()?.supportsEntityUpdate === true);
 
   /** Export and import of definitions are offered only when the connected broker's API explicitly declares them. */
-  readonly canUseDefinitions = computed(() => this.providerService.capabilities()?.supportsDefinitions === true);
+  readonly canUseDefinitions = computed(() => this.capabilities()?.supportsDefinitions === true);
 
   /** The categories and their entities as last read; a signal, because it is written when a request or the connection answers. */
   readonly treeData = signal<TreeNode[]>([]);
-  /** The text typed in the filter; a row is shown when its name holds it, in any case. */
-  readonly filter = signal('');
+  /** The text of the one filter above the blocks of several connections; absent on a tree that draws its own. */
+  readonly sharedFilter = input<string>();
+  /** Counts the presses of the one Refresh above the blocks: each new number reads this tree again. */
+  readonly refreshAt = input<number>();
+  /** Whether the filter and Refresh are drawn once above the blocks, so this tree draws neither. */
+  readonly underBlocks = computed(() => this.sharedFilter() !== undefined);
+  /** The text typed in this tree's own filter, when it draws one. */
+  readonly ownFilter = signal('');
+  /** The filter in force; a row is shown when its name holds it, in any case. */
+  readonly filter = computed(() => this.sharedFilter() ?? this.ownFilter());
+  private refreshSeen = -1;
+  private readonly followRefresh = effect(() => {
+    const at = this.refreshAt() ?? 0;
+    const pressed = this.refreshSeen >= 0 && at !== this.refreshSeen;
+    this.refreshSeen = at;
+    if (pressed && untracked(() => this.isConnected)) untracked(() => this.loadTree());
+  });
   loading: WritableSignal<boolean> = signal<boolean>(false);
   loadError = signal(false);
   private treeLoad?: Subscription;
@@ -297,13 +364,36 @@ export class EntitiesTreeComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
-    if (this.isConnected) {
+    const own = this.connectionId();
+    if (own) {
+      this.connectionService.getOpenCapabilities(own).pipe(takeUntil(this.destroy$)).subscribe({
+        next: capabilities => this.ownCapabilities.set(capabilities),
+        error: () => this.ownCapabilities.set(null)
+      });
+    }
+    const kept = this.isConnected ? this.treeDataBuilder.keptTree?.(own, this.isActive()) ?? null : null;
+    if (kept) {
+      this.treeData.set(kept);
+    } else if (this.isConnected) {
       this.loadTree();
     }
 
+    let wasActive = this.isActive();
+    let opening = true;
     this.connectionService.connectionStatus$
       .pipe(takeUntil(this.destroy$))
       .subscribe(status => {
+        if (own) {
+          const active = status.connected && this.isActive();
+          if (active && !wasActive) {
+            this.notificationService.clear();
+            this.counts.clear();
+            this.loadTree();
+          }
+          wasActive = active;
+          return;
+        }
+        if (opening && kept) return;
         if (status.connected) {
           this.notificationService.clear();
           this.loadTree();
@@ -312,17 +402,18 @@ export class EntitiesTreeComponent implements OnInit, OnDestroy {
           this.notificationService.clear();
         }
       });
+    opening = false;
 
     this.selectionService.selection$
       .pipe(takeUntil(this.destroy$))
       .subscribe(selection => {
-        this.selectedNode.set(selection?.node || null);
+        this.selectedNode.set(selection && (!own || selection.connectionId === own) ? selection.node || null : null);
       });
 
     this.selectionService.treeRefresh$
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {
-        this.loadTree();
+        if (this.isActive()) this.loadTree();
       });
   }
 
@@ -336,7 +427,8 @@ export class EntitiesTreeComponent implements OnInit, OnDestroy {
     this.treeLoad?.unsubscribe();
     this.loading.set(true);
     this.loadError.set(false);
-    this.treeLoad = this.treeDataBuilder.buildTree()
+    this.actionError.set('');
+    this.treeLoad = (this.connectionId() ? this.treeDataBuilder.buildTree(this.connectionId(), () => this.isActive()) : this.treeDataBuilder.buildTree())
       .pipe(
         finalize(() => {
           this.loading.set(false);
@@ -346,7 +438,7 @@ export class EntitiesTreeComponent implements OnInit, OnDestroy {
         next: (data) => {
           this.loading.set(false);
           this.treeData.set(data);
-          this.counts.clear();
+          if (this.isActive()) this.counts.clear();
           this.subscriptionsFailed.set(new Set());
           if (this.readingSubscriptions()) return;
           for (const topic of data.find(c => c.id === 'category-topics')?.children ?? []) {
@@ -363,8 +455,9 @@ export class EntitiesTreeComponent implements OnInit, OnDestroy {
 
   /** The counts a row shows: the latest read for its entity, or the ones it was loaded with. */
   countsOf(node: TreeNode): EntityCounts | undefined {
-    if (this.providerService.capabilities()?.supportsMessageCounts === false) return undefined;
+    if (this.capabilities()?.supportsMessageCounts === false) return undefined;
     const data = node.data as (EntityCounts & { topicName?: string }) | undefined;
+    if (!this.isActive()) return data;
     return this.counts.of(EntityCountsService.key(node.name, node.type === 'subscription' ? data?.topicName : null)) ?? data;
   }
 
@@ -430,7 +523,7 @@ export class EntitiesTreeComponent implements OnInit, OnDestroy {
       this.opened.set(next);
       if (opening && !node.children?.length) this.loadSubscriptions(node);
     }
-    this.selectionService.select(node);
+    this.onMine(() => this.selectionService.select(node));
   }
 
   /** Reads the subscriptions of a topic whose list came without them, as when its count said none. */
@@ -459,18 +552,21 @@ export class EntitiesTreeComponent implements OnInit, OnDestroy {
 
   openCreate(node: TreeNode, event: Event) {
     event.stopPropagation();
+    const own = this.connectionId() ? { connectionId: this.connectionId() } : {};
     const data: EntityFormDialogData = node.type === 'topic'
-      ? { mode: 'create', kind: 'subscription', topicName: node.name }
-      : { mode: 'create', kind: node.id === 'category-queues' ? 'queue' : 'topic', topicName: undefined };
-    this.dialog.open(EntityFormDialogComponent, { data, width: '720px', maxWidth: '95vw' });
+      ? { mode: 'create', kind: 'subscription', topicName: node.name, ...own }
+      : { mode: 'create', kind: node.id === 'category-queues' ? 'queue' : 'topic', topicName: undefined, ...own };
+    this.onMine(() => this.dialog.open(EntityFormDialogComponent, { data, width: '720px', maxWidth: '95vw' }));
   }
 
   openExportDefinitions() {
-    this.dialog.open(ExportDefinitionsDialogComponent, { width: '520px', maxWidth: '95vw' });
+    const own = this.connectionId();
+    this.onMine(() => this.dialog.open(ExportDefinitionsDialogComponent, { width: '520px', maxWidth: '95vw', ...(own ? { data: { connectionId: own } } : {}) }));
   }
 
   openImportDefinitions() {
-    this.dialog.open(ImportDefinitionsDialogComponent, { width: '760px', maxWidth: '95vw' });
+    const own = this.connectionId();
+    this.onMine(() => this.dialog.open(ImportDefinitionsDialogComponent, { width: '760px', maxWidth: '95vw', ...(own ? { data: { connectionId: own } } : {}) }));
   }
 
   isSelected(node: TreeNode): boolean {

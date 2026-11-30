@@ -2,11 +2,11 @@
 title: "Settings: a version picker in Updates and a Monitoring history in Data"
 version: "1.0"
 date: 2026-11-16
-changes: "Initial plan page"
+changes: "2026-11-24: rows 2 to 5 of Part B built, in the Api project. Initial plan page"
 page_type: roadmap
 status: active
 description: "The plan for two things the owner asked for on 2026-11-16: choosing which version to install, with its notes and an explicit agreement, and an optional history behind Monitoring, kept for a period the user sets. What exists, what to build per layer, the order, and the decisions still open."
-updated: 2026-11-16
+updated: 2026-11-24
 source:
   - chat
   - "web-app/electron/main.js"
@@ -99,18 +99,18 @@ Each row is one lane and one pull request. The artboards are the spec, so they c
 | # | What | Size |
 |---|---|---|
 | 1 | The two official artboards, `Settings.dc.html` and `Monitoring.dc.html`, take the approved drawing. Done 2026-11-16: every new part is marked "Design, not built", and the second row of the canvas moved down for the taller Settings | S |
-| 2 | The history setting and the store, with its bound and its deletion; Settings, Data shows it | M |
-| 3 | The record of what the app did, and the table on Monitoring | M |
-| 4 | RabbitMQ processed counts and the two Processed cards | M |
-| 5 | The chart per hour and the kept count readings | M |
+| 2 | The history setting and the store, with its bound and its deletion; Settings, Data shows it. Built 2026-11-24, in the Api project and not in Core: [[pages/services/api/history]], [[pages/services/web-app/features-settings-history]] | M |
+| 3 | The record of what the app did, and the table on Monitoring. Built 2026-11-24: a filter after each route, not a call in each controller | M |
+| 4 | RabbitMQ processed counts and the two Processed cards. Built 2026-11-24; the number of the broker is since it began counting until row 5 keeps the readings | M |
+| 5 | The chart per hour and the kept count readings. Built 2026-11-24: one reading of the totals per poll, not one per entity | M |
 | 6 | The version list and the notes of a picked version, read only. Done 2026-11-16 | M |
 | 7 | Install of a picked version with the agreement. Built 2026-11-16 and proven by tests; the owner installed an older version on Linux on 2026-11-16 and it worked; a picked version is kept afterwards; Windows and macOS are unverified | M |
 
 ## Open questions for the owner
 
 1. **Automatic updates.** ADR 0006 keeps the automatic check, and since 2026-11-13 a newer version downloads by itself and installs on quit. The owner asked on 2026-11-16 that nothing installs without the user's agreement after reading what the version has. Does that hold for the newest version found by the automatic check too, or only for a version picked from the list? **Answered on 2026-11-19: for both; built the same day.**
-2. **Where the history is kept.** A SQLite file is the recommendation: it serves the charts and a period of months, and it is one new dependency in the packaged API. The alternative is a text file with one line per record, with no dependency and poor for charts.
-3. **The periods.** 1, 7, 30 and 90 days, as drawn?
-4. **Clear all data** also deletes the history, as drawn?
+2. **Where the history is kept.** A SQLite file is the recommendation: it serves the charts and a period of months, and it is one new dependency in the packaged API. The alternative is a text file with one line per record, with no dependency and poor for charts. **Built with SQLite on 2026-11-24.**
+3. **The periods.** 1, 7, 30 and 90 days, as drawn? **Built as drawn on 2026-11-24.**
+4. **Clear all data** also deletes the history, as drawn? **Built as drawn on 2026-11-24.**
 5. **An older version and the connections file.** Copy the file beside the original before the install, as drawn?
 6. **Azure Monitor.** Processed counts for Azure Service Bus need the subscription and the resource group on the connection. In this plan or after it?

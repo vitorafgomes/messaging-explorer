@@ -360,6 +360,12 @@ describe('EntitiesTreeComponent as Main.dc.html draws the tree', () => {
     fixture.detectChanges();
   };
 
+  it('a name cut short by the width of the panel can be read in full by pointing at it', () => {
+    const { el } = render();
+
+    expect(rows(el).map(r => r.querySelector('.node-name')!.getAttribute('title'))).toStrictEqual(['orders', 'billing/invoices', 'order-events']);
+  });
+
   it('a topic starts closed; a click opens its subscriptions and selects it, and a second click hides them all again', () => {
     const { fixture, el, select } = render();
     const topic = () => rows(el).find(r => text(r.querySelector('.node-name')) === 'order-events')!;
@@ -913,5 +919,274 @@ describe('EntitiesTreeComponent on a RabbitMQ connection names exchanges and bin
 
     expect(Array.from(el.querySelectorAll('.entity-tree h2.section-head')).map(text)).toStrictEqual(['Queues 1', 'Topics 1']);
     expect(Array.from(el.querySelectorAll('.create-btn')).map(b => b.getAttribute('aria-label'))).toStrictEqual(['Create queue', 'Create topic', 'Create subscription in orders']);
+  });
+});
+
+describe('EntitiesTreeComponent as the tree of one open connection among several', () => {
+  const node = (connectionId: string): TreeNode => ({ id: 'queue-orders', name: 'orders', type: 'queue', icon: 'inbox', expandable: false, level: 1, connectionId, data: { activeMessageCount: 7, deadLetterMessageCount: 2 } as never });
+  const exchange = (connectionId: string): TreeNode => ({ id: 'topic-events', name: 'events', type: 'topic', icon: 'topic', expandable: true, level: 1, connectionId, data: { subscriptionCount: 0 } as never, children: [] });
+  const text = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  function render(own: string | undefined, active: string, options: { providerType?: string; capabilities?: Partial<ProviderCapabilities> | Error; selection?: unknown; kept?: TreeNode[] | null; refreshAt?: number } = {}) {
+    const status = new BehaviorSubject<{ connected: boolean }>({ connected: true });
+    const refresh = new Subject<void>();
+    const buildTree = vi.fn((id?: string | null, _feedsBell?: boolean) => of([
+      { id: 'category-queues', name: 'Queues', type: 'category', icon: 'folder', expandable: true, level: 0, children: [node(id ?? '')] },
+      { id: 'category-topics', name: 'Topics', type: 'category', icon: 'folder', expandable: true, level: 0, children: [exchange(id ?? '')] }
+    ] as TreeNode[]));
+    const keptTree = vi.fn((_id?: string | null, _active?: boolean) => options.kept ?? null);
+    const order: string[] = [];
+    const select = vi.fn(() => { order.push('select'); });
+    const connections = {
+      isConnected: true, connectionStatus$: status, currentConnectionId: active as string | null,
+      open: () => [{ connectionId: 'c-prod', providerType: 'AzureServiceBus' }, { connectionId: 'c-dev', providerType: options.providerType ?? 'AzureServiceBus' }],
+      getOpenCapabilities: vi.fn(() => options.capabilities instanceof Error ? throwError(() => options.capabilities) : of({ ...DEFAULT_AZURE_CAPABILITIES, supportsEntityUpdate: true, supportsDefinitions: true, ...options.capabilities })),
+      activate: vi.fn((id: string) => { order.push(`activate ${id}`); connections.currentConnectionId = id; return of({ connected: true }); }),
+      refreshOpen: vi.fn()
+    };
+    const dialog = { open: vi.fn(() => { order.push('dialog'); }) };
+    const clear = vi.fn();
+    const counts = { of: vi.fn((): unknown => ({ activeMessageCount: 999, deadLetterMessageCount: 999 })), clear: vi.fn() };
+    const find = vi.fn((_target: ResubmitRunTarget): ResubmitRun | undefined => undefined);
+    TestBed.configureTestingModule({
+      imports: [EntitiesTreeComponent],
+      providers: [
+        { provide: TreeDataBuilderService, useValue: { buildTree, keptTree, isReading: () => false, readingSubscriptions: () => false, loadSubscriptions: () => of([]) } },
+        { provide: EntitySelectionService, useValue: { selection$: of(options.selection ?? null), treeRefresh$: refresh, select } },
+        { provide: ConnectionService, useValue: connections },
+        { provide: ResubmitRunService, useValue: { find } },
+        { provide: EntityCountsService, useValue: counts },
+        { provide: LoggerService, useValue: { log: () => undefined, error: () => undefined } },
+        { provide: DeadLetterNotificationService, useValue: { clear } },
+        { provide: ProviderService, useValue: { capabilities: signal({ ...DEFAULT_AZURE_CAPABILITIES, supportsEntityUpdate: false, supportsDefinitions: false }), selectedProvider: ProviderType.AzureServiceBus } },
+        { provide: MatDialog, useValue: dialog }
+      ]
+    });
+    const fixture = TestBed.createComponent(EntitiesTreeComponent);
+    if (own) fixture.componentRef.setInput('connectionId', own);
+    if (options.refreshAt !== undefined) fixture.componentRef.setInput('refreshAt', options.refreshAt);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const row = (name: string) => Array.from(el.querySelectorAll<HTMLButtonElement>('.entity-tree button.tree-node')).find(r => text(r.querySelector('.node-name')) === name)!;
+    return { fixture, el, row, buildTree, keptTree, select, connections, dialog, order, status, refresh, clear, counts, find };
+  }
+
+  describe('coming back to Entities from another screen with nothing changed', () => {
+    const kept = (connectionId: string): TreeNode[] => [
+      { id: 'category-queues', name: 'Queues', type: 'category', icon: 'folder', expandable: true, level: 0, children: [{ ...node(connectionId), name: 'read-before' }] }
+    ];
+    const names = (el: HTMLElement) => Array.from(el.querySelectorAll('.entity-tree button.tree-node .node-name')).map(text);
+
+    it('the tree already read for its connection is shown at once and nothing is read from the broker again', () => {
+      const { el, buildTree, keptTree, clear, counts } = render('c-dev', 'c-prod', { kept: kept('c-dev') });
+
+      expect(keptTree.mock.calls, 'asked as a connection that is not the active one').toStrictEqual([['c-dev', false]]);
+      expect(buildTree, 'no read of the broker').not.toHaveBeenCalled();
+      expect(names(el)).toStrictEqual(['read-before']);
+      expect(el.textContent).not.toContain('Loading entities');
+      expect(clear, 'the bell keeps what it had').not.toHaveBeenCalled();
+      expect(counts.clear).not.toHaveBeenCalled();
+    });
+
+    it('the same holds for the one connection the app works on, whose tree names no connection', () => {
+      const { el, buildTree, clear } = render(undefined, 'c-prod', { kept: kept('') });
+
+      expect(buildTree, 'no read of the broker, not even for the status the screen is told on opening').not.toHaveBeenCalled();
+      expect(names(el)).toStrictEqual(['read-before']);
+      expect(clear).not.toHaveBeenCalled();
+    });
+
+    it('a connection that became the active one while the screen was away asks for its tree as the active one, and reads it when none is given', () => {
+      const { buildTree, keptTree } = render('c-dev', 'c-dev', { kept: null });
+
+      expect(keptTree.mock.calls).toStrictEqual([['c-dev', true]]);
+      expect(buildTree.mock.calls.map(call => [call[0], (call[1] as unknown as () => boolean)()]), 'read, feeding the bell').toStrictEqual([['c-dev', true]]);
+    });
+
+    it('under the one filter and the one Refresh of the blocks it draws neither of its own, shows what the shared filter leaves, and reads again when told to', () => {
+      const { fixture, el, buildTree } = render('c-dev', 'c-prod', { kept: null });
+      expect(el.querySelector('input[aria-label="Filter entities by name"]'), 'alone it has its own filter').not.toBeNull();
+
+      fixture.componentRef.setInput('sharedFilter', 'eve');
+      fixture.componentRef.setInput('refreshAt', 0);
+      fixture.detectChanges();
+
+      expect(el.querySelector('input[aria-label="Filter entities by name"]')).toBeNull();
+      expect(el.querySelector('button[aria-label="Refresh entities"]')).toBeNull();
+      expect(names(el)).toStrictEqual(['events']);
+      expect(text(el.querySelector('.hidden-note'))).toBe('1 of 2 entities hidden by the filter');
+      expect(buildTree, 'being given the filter reads nothing').toHaveBeenCalledTimes(1);
+
+      fixture.componentRef.setInput('refreshAt', 1);
+      fixture.detectChanges();
+      expect(buildTree, 'the one Refresh reads this tree again').toHaveBeenCalledTimes(2);
+    });
+
+    it('a tree created after the one Refresh was already pressed reads its broker once, and not at all when its tree was kept', () => {
+      const first = render('c-dev', 'c-prod', { kept: null, refreshAt: 3 });
+      first.fixture.detectChanges();
+      expect(first.buildTree, 'one read for a tree with nothing kept').toHaveBeenCalledTimes(1);
+      TestBed.resetTestingModule();
+
+      const second = render('c-dev', 'c-prod', { kept: kept('c-dev'), refreshAt: 3 });
+      second.fixture.detectChanges();
+      expect(second.buildTree, 'a kept tree is shown as it was read').not.toHaveBeenCalled();
+
+      second.fixture.componentRef.setInput('refreshAt', 4);
+      second.fixture.detectChanges();
+      expect(second.buildTree, 'the next press of Refresh reads it').toHaveBeenCalledTimes(1);
+    });
+
+    it('a connection with no tree read yet is read as before', () => {
+      const { el, buildTree } = render('c-dev', 'c-prod', { kept: null });
+
+      expect(buildTree).toHaveBeenCalledTimes(1);
+      expect(names(el)).toStrictEqual(['orders', 'events']);
+    });
+
+    it('Refresh, a change made in the app and a new connection still read the broker', () => {
+      const bound = render('c-prod', 'c-prod', { kept: kept('c-prod') });
+      bound.refresh.next();
+      expect(bound.buildTree, 'a change made in the app reads again').toHaveBeenCalledTimes(1);
+      (bound.el.querySelector('button[aria-label="Refresh entities"]') as HTMLButtonElement).click();
+      expect(bound.buildTree, 'Refresh reads again').toHaveBeenCalledTimes(2);
+      TestBed.resetTestingModule();
+
+      const single = render(undefined, 'c-prod', { kept: kept('') });
+      single.status.next({ connected: true });
+      expect(single.buildTree, 'a status after the one told on opening reads again').toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('it reads the tree of its own connection, and keeps a connection that is not the active one out of the bell', () => {
+    const other = render('c-dev', 'c-prod');
+    expect(other.buildTree.mock.calls.map(call => [call[0], (call[1] as unknown as () => boolean)()])).toStrictEqual([['c-dev', false]]);
+    expect(other.counts.clear, 'the counts of the connection the app works on are not forgotten').not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+
+    const working = render('c-prod', 'c-prod');
+    expect(working.buildTree.mock.calls.map(call => [call[0], (call[1] as unknown as () => boolean)()])).toStrictEqual([['c-prod', true]]);
+    working.connections.currentConnectionId = 'c-dev';
+    expect((working.buildTree.mock.calls[0][1] as unknown as () => boolean)(), 'asked again once it is no longer the active one').toBe(false);
+  });
+
+  it('picking an entity of a connection that is not the active one makes that connection the active one first, then selects the entity with its connection', () => {
+    const { row, select, order } = render('c-dev', 'c-prod');
+
+    row('orders').click();
+
+    expect(order).toStrictEqual(['activate c-dev', 'select']);
+    expect((select.mock.calls[0] as unknown as [TreeNode])[0]).toMatchObject({ name: 'orders', connectionId: 'c-dev' });
+  });
+
+  it('picking an entity of the connection the app works on activates nothing', () => {
+    const { row, select, connections } = render('c-prod', 'c-prod');
+
+    row('orders').click();
+
+    expect(connections.activate).not.toHaveBeenCalled();
+    expect(select).toHaveBeenCalledTimes(1);
+  });
+
+  it('when its connection cannot be made the active one, nothing is selected, the tree says so and the open connections are read again', () => {
+    const { fixture, el, row, select, connections } = render('c-dev', 'c-prod');
+    connections.activate.mockImplementation(() => throwError(() => ({ status: 404 })));
+
+    row('orders').click();
+    fixture.detectChanges();
+
+    expect(select, 'nothing is selected on the connection that stayed active').not.toHaveBeenCalled();
+    expect(text(el.querySelector('[role="alert"]'))).toBe('Could not switch to this connection, so nothing was done.');
+    expect(connections.refreshOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('what the tree said about a switch that failed goes away once its connection is the active one', () => {
+    const { fixture, el, row, connections, status } = render('c-dev', 'c-prod');
+    connections.activate.mockImplementationOnce(() => throwError(() => ({ status: 0 })));
+    row('orders').click();
+    fixture.detectChanges();
+    expect(el.querySelector('[role="alert"]')).not.toBeNull();
+
+    connections.currentConnectionId = 'c-dev';
+    status.next({ connected: true });
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('what can be done is read from its own connection, never from the connection the app works on', () => {
+    const { el, connections } = render('c-dev', 'c-prod');
+
+    expect(connections.getOpenCapabilities.mock.calls).toStrictEqual([['c-dev']]);
+    expect(el.querySelector('button[aria-label="Create queue"]'), 'its own broker declares entity administration').not.toBeNull();
+    expect(el.querySelector('button[aria-label="Export definitions"]')).not.toBeNull();
+  });
+
+  it('when what its connection can do cannot be read, Create and the definitions are not offered', () => {
+    const { el } = render('c-dev', 'c-prod', { capabilities: new Error('500') });
+
+    expect(el.querySelector('button[aria-label="Create queue"]')).toBeNull();
+    expect(el.querySelector('button[aria-label="Export definitions"]')).toBeNull();
+  });
+
+  it('the words are those of its own broker: Exchanges on a RabbitMQ connection while the app works on a Service Bus', () => {
+    const { el } = render('c-dev', 'c-prod', { providerType: 'RabbitMQ' });
+
+    expect(Array.from(el.querySelectorAll('h2.section-head')).map(h => text(h).replace(/ \d+$/, ''))).toStrictEqual(['Queues', 'Exchanges']);
+  });
+
+  it('Create and the definitions of a connection that is not the active one make it the active one first and open on that connection', () => {
+    const { el, order, dialog } = render('c-dev', 'c-prod');
+
+    (el.querySelector('button[aria-label="Create queue"]') as HTMLButtonElement).click();
+    (el.querySelector('button[aria-label="Export definitions"]') as HTMLButtonElement).click();
+    (el.querySelector('button[aria-label="Import definitions"]') as HTMLButtonElement).click();
+
+    expect(order).toStrictEqual(['activate c-dev', 'dialog', 'dialog', 'dialog']);
+    expect((dialog.open.mock.calls as unknown as [unknown, { data: { connectionId: string } }][]).map(call => call[1].data.connectionId)).toStrictEqual(['c-dev', 'c-dev', 'c-dev']);
+  });
+
+  it('an entity selected on another connection with the same name is not marked in this tree', () => {
+    const other = render('c-dev', 'c-prod', { selection: { node: node('c-prod'), connectionId: 'c-prod' } });
+    expect(other.row('orders').getAttribute('aria-current')).not.toBe('true');
+    TestBed.resetTestingModule();
+
+    const mine = render('c-dev', 'c-prod', { selection: { node: node('c-dev'), connectionId: 'c-dev' } });
+    expect(mine.row('orders').getAttribute('aria-current')).toBe('true');
+  });
+
+  it('a tree that is not of the active connection shows the counts it read, not the latest counts of the active connection', () => {
+    const other = render('c-dev', 'c-prod');
+    expect(text(other.row('orders').closest('.tree-row') ?? other.row('orders').parentElement)).toContain('7');
+    expect(other.counts.of).not.toHaveBeenCalled();
+  });
+
+  it('a switch of the active connection reads again only the tree of the connection that became active, and a refresh only that one', () => {
+    const { buildTree, connections, status, refresh, clear, counts } = render('c-dev', 'c-prod');
+    buildTree.mockClear();
+    counts.clear.mockClear();
+
+    status.next({ connected: true });
+    refresh.next();
+    expect(buildTree, 'another connection is still the active one').not.toHaveBeenCalled();
+
+    connections.currentConnectionId = 'c-dev';
+    buildTree.mockReturnValueOnce(NEVER);
+    status.next({ connected: true });
+    expect(buildTree.mock.calls.map(call => [call[0], (call[1] as unknown as () => boolean)()])).toStrictEqual([['c-dev', true]]);
+    expect(clear, 'the bell forgets the alerts of the connection before').toHaveBeenCalledTimes(1);
+    expect(counts.clear, 'and the latest counts of the connection before, kept by name, are forgotten at once, before its own read answers').toHaveBeenCalled();
+
+    status.next({ connected: true });
+    expect(buildTree, 'a status that changes nothing reads nothing').toHaveBeenCalledTimes(1);
+    refresh.next();
+    expect(buildTree).toHaveBeenCalledTimes(2);
+  });
+
+  it('a resubmit running on the same name of another connection is not shown on this tree', () => {
+    const { find } = render('c-dev', 'c-prod');
+
+    expect(find.mock.calls.length).toBeGreaterThan(0);
+    expect(find.mock.calls.every(call => call[0].connectionId === 'c-dev')).toBe(true);
   });
 });

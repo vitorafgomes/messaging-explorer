@@ -12,7 +12,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { delay } from 'rxjs/operators';
 import { EntitySelection, QueueInfo, TopicInfo, SubscriptionInfo, TreeNode, SubscriptionNodeData } from '../../core/models';
-import { EntitySelectionService, QueueService, TopicService, ConnectionService, ResubmitRun, ResubmitRunService, TreeDataBuilderService, EntityCounts, EntityCountsService } from '../../core/services';
+import { EntitySelectionService, QueueService, TopicService, ConnectionService, ResubmitRun, ResubmitRunService, TreeDataBuilderService, EntityCounts, EntityCountsService, forConnection, SELECTION_CONNECTION } from '../../core/services';
 import { SendMessageDialogComponent, SendMessageDialogData } from '../messages/send-message-dialog.component';
 import { ImportMessagesDialogComponent } from '../messages/import-messages-dialog.component';
 import { ViewMessagesDialogComponent } from '../messages/view-messages-dialog.component';
@@ -398,14 +398,37 @@ type PropertyRow = [label: string, value: string];
       }
     </div>
   `,
-  styleUrl: './entity-details.component.scss'
+  styleUrl: './entity-details.component.scss',
+  providers: [{
+    provide: SELECTION_CONNECTION,
+    useFactory: () => {
+      const selection = inject(EntitySelectionService);
+      return () => selection.currentSelection?.connectionId;
+    }
+  }]
 })
 export class EntityDetailsComponent {
   private selectionService = inject(EntitySelectionService);
   private connectionService = inject(ConnectionService);
   private readonly treeData = inject(TreeDataBuilderService);
-  private queueService = inject(QueueService);
-  private topicService = inject(TopicService);
+  private readonly allQueues = inject(QueueService);
+  private readonly allTopics = inject(TopicService);
+
+  /** The queue calls of the connection the selected entity belongs to. */
+  private get queueService(): QueueService {
+    return forConnection(this.allQueues, this.selection?.connectionId);
+  }
+
+  /** The topic calls of the connection the selected entity belongs to. */
+  private get topicService(): TopicService {
+    return forConnection(this.allTopics, this.selection?.connectionId);
+  }
+
+  /** The connection of the selected entity, as the data of a dialog opened on it; nothing when it names none. */
+  private get onConnection(): { connectionId?: string } {
+    const connectionId = this.selection?.connectionId;
+    return connectionId ? { connectionId } : {};
+  }
   private snackBar = inject(MatSnackBar);
   private dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
@@ -415,7 +438,7 @@ export class EntityDetailsComponent {
   readonly notSet = NOT_SET;
   /** What the connection holds, as the empty state of the Main artboard says it. */
   namespaceCounts(): string {
-    const { queues, topics, subscriptions } = this.treeData.loadedCounts();
+    const { queues, topics, subscriptions } = this.treeData.loadedCounts(this.connectionService.currentConnectionId);
     const plural = (n: number, noun: string) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
     return `${this.connectionService.currentTarget ?? 'This connection'} holds ${plural(queues, 'queue')} and ${plural(topics, this.terms().topic)} with ${plural(subscriptions, this.terms().subscription)}.`;
   }
@@ -699,7 +722,7 @@ export class EntityDetailsComponent {
       : this.selection.node.name;
 
     const timeToLive = this.queue?.defaultMessageTimeToLive ?? this.topic?.defaultMessageTimeToLive;
-    const data: SendMessageDialogData = { entityType, entityName };
+    const data: SendMessageDialogData = { entityType, entityName, ...this.onConnection };
     if (timeToLive) {
       data.defaultTimeToLive = this.formatDuration(timeToLive);
     }
@@ -726,7 +749,7 @@ export class EntityDetailsComponent {
     const dialogRef = this.dialog.open(ImportMessagesDialogComponent, {
       width: '750px',
       maxWidth: '95vw',
-      data: { entityType, entityName }
+      data: { entityType, entityName, ...this.onConnection }
     });
 
     dialogRef.afterClosed().pipe(
@@ -771,7 +794,8 @@ export class EntityDetailsComponent {
       width: '95vw',
       maxWidth: '1400px',
       height: '90vh',
-      data: { entityType, entityName, topicName, activeMessageCount, deadLetterMessageCount, transferDeadLetterMessageCount, initialTab, initialStateFilter, targetDetectsDuplicates }
+      data: {
+        ...this.onConnection, entityType, entityName, topicName, activeMessageCount, deadLetterMessageCount, transferDeadLetterMessageCount, initialTab, initialStateFilter, targetDetectsDuplicates }
     }).afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.refresh();
       this.selectionService.refreshTree();
@@ -802,6 +826,7 @@ export class EntityDetailsComponent {
         ? this.queue?.deadLetterMessageCount
         : this.subscription?.deadLetterMessageCount,
       targetDetectsDuplicates: this.selection.type === 'queue' ? this.queue?.requiresDuplicateDetection : undefined,
+      ...this.onConnection,
     };
 
     const dialogRef = this.dialog.open(ContinuousResubmitDialogComponent, {
@@ -946,7 +971,7 @@ export class EntityDetailsComponent {
 
   /** Opens the create form for a queue, a topic, or a subscription of the given topic. */
   create(kind: 'queue' | 'topic' | 'subscription', topicName?: string) {
-    const data: EntityFormDialogData = { mode: 'create', kind, topicName };
+    const data: EntityFormDialogData = { mode: 'create', kind, topicName, ...this.onConnection };
     this.dialog.open(EntityFormDialogComponent, { data, width: '720px', maxWidth: '95vw' });
   }
 

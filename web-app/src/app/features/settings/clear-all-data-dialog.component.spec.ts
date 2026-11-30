@@ -60,7 +60,7 @@ describe('ClearAllDataDialogComponent', () => {
   it('names what it destroys: the connections and groups read now, the file, no broker touched, and the connection it leaves first', async () => {
     const { text } = await render();
     expect(text()).toContain('Connected now to sample-ns.servicebus.windows.net ; the app disconnects first.');
-    expect(text()).toContain('every saved connection, client and environment from this computer, with the secrets stored in them. No broker is touched. It cannot be undone.');
+    expect(text()).toContain('every saved connection, client and environment, and the Monitoring history, from this computer, with the secrets stored in them. No broker is touched. It cannot be undone.');
     expect(text()).toContain('Connections 3, read now');
     expect(text()).toContain('Clients and environments 1 client, 2 environments');
     expect(text()).toContain('File data/workspace.json');

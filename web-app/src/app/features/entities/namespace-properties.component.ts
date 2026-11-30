@@ -5,6 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { DefinitionsService } from '../../core/services/definitions.service';
 import { ProviderService } from '../../core/services/provider.service';
 import { NamespaceInfo } from '../../core/models';
+import { injectForSelection } from '../../core/services';
 
 type Read = { status: 'loading' } | { status: 'ready'; info: NamespaceInfo } | { status: 'failed' };
 
@@ -78,7 +79,7 @@ export class NamespacePropertiesComponent {
   });
 
   constructor() {
-    inject(DefinitionsService).properties().pipe(takeUntilDestroyed()).subscribe({
+    injectForSelection(DefinitionsService)().properties().pipe(takeUntilDestroyed()).subscribe({
       next: info => this.read.set({ status: 'ready', info }),
       error: () => this.read.set({ status: 'failed' })
     });

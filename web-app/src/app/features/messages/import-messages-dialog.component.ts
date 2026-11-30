@@ -10,7 +10,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { concatMap, finalize, from, takeWhile } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { QueueService, TopicService, MessageImportService } from '../../core/services';
+import { QueueService, TopicService, MessageImportService, injectFor } from '../../core/services';
 import { SendMessageRequest } from '../../core/models';
 import { connectionContext } from '../entities/connection-context';
 import { EnvironmentLineComponent } from '../../shared/environment-line.component';
@@ -18,6 +18,8 @@ import { EnvironmentLineComponent } from '../../shared/environment-line.componen
 export interface ImportMessagesDialogData {
   entityType: 'queue' | 'topic';
   entityName: string;
+  /** The open connection the entity belongs to; absent for the connection active as the dialog opens. */
+  connectionId?: string | null;
 }
 
 /** The most messages one request sends, as the API accepts them. */
@@ -189,8 +191,8 @@ export class ImportMessagesDialogComponent {
   readonly context = connectionContext();
   data = inject<ImportMessagesDialogData>(MAT_DIALOG_DATA);
   private dialogRef = inject(MatDialogRef<ImportMessagesDialogComponent>);
-  private queueService = inject(QueueService);
-  private topicService = inject(TopicService);
+  private queueService = injectFor(QueueService);
+  private topicService = injectFor(TopicService);
   private importService = inject(MessageImportService);
   private snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);

@@ -104,6 +104,20 @@ public sealed class RabbitMqFixture : IAsyncLifetime
         channel.QueueDeclare(queue, durable: !exclusive, exclusive: exclusive, autoDelete: false, arguments: arguments);
     }
 
+    /// <summary>Takes up to <paramref name="count"/> messages from a queue as the observer client, acknowledging each; answers how many.</summary>
+    public int ConsumeAndAcknowledge(string queue, int count)
+    {
+        using var channel = _observer!.CreateModel();
+        var taken = 0;
+        while (taken < count && channel.BasicGet(queue, autoAck: false) is { } delivery)
+        {
+            channel.BasicAck(delivery.DeliveryTag, multiple: false);
+            taken++;
+        }
+
+        return taken;
+    }
+
     /// <summary>The number of ready messages in a queue, read over AMQP.</summary>
     public uint MessageCount(string queue)
     {

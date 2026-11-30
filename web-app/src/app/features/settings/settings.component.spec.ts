@@ -2,10 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
-import { signal } from '@angular/core';
+import { ErrorHandler, signal } from '@angular/core';
 import { of } from 'rxjs';
 import { SettingsComponent } from './settings.component';
 import { McpSettingsService, McpState } from './mcp-settings.service';
+import { HistoryService } from './history.service';
+import { LocalBrokersService } from './local-brokers.service';
 import { AppUpdateService, RELEASES_URL, REPOSITORY_URL } from './app-update.service';
 import { ClearAllDataDialogComponent } from './clear-all-data-dialog.component';
 import { BugReportDialogComponent } from '../../shared/bug-report-dialog.component';
@@ -23,6 +25,8 @@ function words(node: Element | null | undefined): string {
 
 const SECRET = 'sentinel-api-secret-7f3a9c';
 const PORT = 59173;
+/** The one key under which this computer keeps the groups of Settings the user left open. */
+const OPEN_GROUPS_KEY = 'settings-open-groups';
 
 function fakeShell(overrides: Record<string, unknown> = {}) {
   let listener: (data: unknown) => void = () => {};
@@ -49,6 +53,8 @@ describe('SettingsComponent', () => {
   /** An API without the MCP server unless a spec says otherwise, so no spec here reaches the network. */
   const mcpState = signal<McpState | null>(null);
   const mcp = { state: mcpState, absent: signal(true), load: () => of(mcpState()), activity: () => of([]) };
+  /** An API without the local test brokers unless a spec says otherwise: its 404 answers null. */
+  const localBrokers = { load: vi.fn(() => of(null as unknown)) };
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -60,6 +66,8 @@ describe('SettingsComponent', () => {
         { provide: ConnectionService, useValue: connectionService },
         { provide: ConnectionGroupService, useValue: { getGroups: () => of([]) } },
         { provide: McpSettingsService, useValue: mcp },
+        { provide: LocalBrokersService, useValue: localBrokers },
+        { provide: HistoryService, useValue: { load: () => of(null) } },
       ],
     }).compileComponents();
   });
@@ -71,16 +79,27 @@ describe('SettingsComponent', () => {
     delete (window as any).electronAPI;
     localStorage.removeItem('dev-mode');
     localStorage.removeItem('app-theme');
+    localStorage.removeItem(OPEN_GROUPS_KEY);
     document.documentElement.classList.remove('dark-theme');
   });
 
-  async function render(overrides: Record<string, unknown> = {}, withShell = true) {
+  /**
+   * Renders Settings. Updates, Data, MCP server and Developer start closed, so by default each closed one is opened
+   * with a click on its name, as a user does before looking inside it; `openGroups: false` leaves them as they start.
+   */
+  async function render(overrides: Record<string, unknown> = {}, withShell = true, openGroups = true) {
     const fake = fakeShell(overrides);
     if (withShell) (window as any).electronAPI = fake.shell;
     await TestBed.inject(AppUpdateService).initialize();
     const fixture = TestBed.createComponent(SettingsComponent);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
+    if (openGroups) {
+      await fixture.whenStable();
+      fixture.detectChanges();
+      el.querySelectorAll<HTMLElement>('h2 > button[aria-expanded="false"]').forEach(name => name.click());
+      fixture.detectChanges();
+    }
     const refresh = async () => { await fixture.whenStable(); fixture.detectChanges(); };
     return {
       fixture, el, shell: fake.shell, refresh,
@@ -809,5 +828,172 @@ describe('SettingsComponent', () => {
     expect(trailing, 'Repository, Changelog and the security report end with the external-link icon, as Settings.dc.html draws them').toEqual(['open_in_new', 'open_in_new', 'open_in_new']);
     expect(words(el.querySelector('[data-testid="security"]'))).toContain('A private report to the maintainers, never a public issue.');
     expect(button('Suggest a feature')).toBeDefined();
+  });
+
+  describe('the groups open and close on their name, as Settings.dc.html draws them', () => {
+    /** What each group shows only while it is open, and the description it keeps while closed. */
+    const GROUPS = [
+      { id: 'updates', name: 'Updates', description: 'Nothing downloads or installs without a click.', inside: '[data-testid="current-version"]' },
+      { id: 'data', name: 'Data', description: 'Everything the app saves is on this computer.', inside: '.danger-zone' },
+      { id: 'developer', name: 'Developer', description: '', inside: 'mat-checkbox' },
+    ];
+    const section = (el: HTMLElement, id: string) => el.querySelector(`section[aria-labelledby="${id}-heading"]`) as HTMLElement;
+    const nameOf = (el: HTMLElement, id: string) => section(el, id).querySelector('h2 > button') as HTMLButtonElement | null;
+    const chevron = (name: Element) => name.querySelector('svg') as SVGElement;
+    const withMcp = () => {
+      mcpState.set({ enabled: false, url: 'http://localhost:5917/mcp', hasToken: false, tokenCreatedAt: null, levels: ['read'],
+        supports: { logs: false, appSettings: false, confirmation: false }, logsAllowed: false, connections: [] });
+      mcp.absent.set(false);
+    };
+    const mcpName = (el: HTMLElement) => el.querySelector('section[aria-label="MCP server"] h2 > button') as HTMLButtonElement;
+
+    it('a failed update, a version on offer and one downloaded each open Updates by themselves, and it closes again when there is nothing to tell', async () => {
+      const { el, push, state } = await render({}, true, false);
+      const name = () => nameOf(el, 'updates')!;
+      expect(name().getAttribute('aria-expanded'), 'nothing to tell: closed as it starts').toBe('false');
+
+      await push({ status: 'error', message: 'The release list could not be reached.' });
+      expect(name().getAttribute('aria-expanded'), 'a failed update is never left behind a closed group').toBe('true');
+      expect(section(el, 'updates').querySelector('[role="alert"]'), 'the error panel is on the screen').not.toBeNull();
+
+      await push({ status: 'up-to-date' });
+      expect(name().getAttribute('aria-expanded'), 'up to date: closed again, as the user left it').toBe('false');
+
+      await push({ status: 'available', version: '9.9.9' });
+      expect(name().getAttribute('aria-expanded'), 'a version on offer opens the group').toBe('true');
+      expect(state(), 'and says which version').toContain('9.9.9');
+
+      name().click();
+      await push({ status: 'available', version: '9.9.9' });
+      expect(name().getAttribute('aria-expanded'), 'a click on the name does not hide a version on offer').toBe('true');
+    });
+
+    it('Updates, Data and Developer start closed', async () => {
+      const { el } = await render({}, true, false);
+      for (const group of GROUPS) {
+        const name = nameOf(el, group.id);
+        expect(name, `${group.name}: its name is a button`).not.toBeNull();
+        expect(name!.getAttribute('aria-expanded'), `${group.name} starts closed`).toBe('false');
+        expect(words(section(el, group.id).querySelector('.group-head')), `${group.name} shows its name and its description while closed`)
+          .toBe([group.name, group.description].filter(Boolean).join(' '));
+        expect(section(el, group.id).querySelector('.group-body'), `${group.name}: none of its content is rendered while closed`).toBeNull();
+        expect(el.querySelector(group.inside), `${group.name}: ${group.inside} is not rendered while closed`).toBeNull();
+        expect(chevron(name!).getAttribute('aria-hidden'), `${group.name}: the chevron is hidden from assistive technology`).toBe('true');
+        expect(chevron(name!).style.transform, `${group.name}: the chevron is turned to the side while closed`).toBe('rotate(-90deg)');
+      }
+    });
+
+    it('a click on the name of Updates, Data or Developer opens the group and another closes it', async () => {
+      const { el, fixture } = await render({}, true, false);
+      for (const group of GROUPS) {
+        const name = nameOf(el, group.id)!;
+        expect(name.tagName, `${group.name}: a native button, so Enter and Space open it too`).toBe('BUTTON');
+        expect(name.getAttribute('type')).toBe('button');
+        expect(words(name), `${group.name}: the button is named by the group's name alone`).toBe(group.name);
+
+        name.click();
+        fixture.detectChanges();
+        expect(name.getAttribute('aria-expanded'), `a click on ${group.name} opens it`).toBe('true');
+        expect(section(el, group.id).querySelector(group.inside), `${group.name} shows its content once open`).not.toBeNull();
+        expect(chevron(name).style.transform, `${group.name}: the chevron points down while open`).toBe('');
+
+        name.click();
+        fixture.detectChanges();
+        expect(name.getAttribute('aria-expanded'), `another click on ${group.name} closes it`).toBe('false');
+        expect(section(el, group.id).querySelector('.group-body'), `${group.name}: its content is gone once closed`).toBeNull();
+        expect(chevron(name).style.transform).toBe('rotate(-90deg)');
+      }
+    });
+
+    it('Appearance and About have no button on their name and are always open', async () => {
+      const { el } = await render({}, true, false);
+      for (const id of ['appearance', 'about']) {
+        expect(section(el, id).querySelector('h2 button'), `${id}: no button on its name`).toBeNull();
+        expect(section(el, id).querySelector('.group-body'), `${id} is always open`).not.toBeNull();
+      }
+      expect(el.querySelector('[data-testid="theme"]'), 'the theme choice shows on a first open').not.toBeNull();
+      expect(el.querySelector('[data-testid="about"]'), 'About shows its facts on a first open').not.toBeNull();
+    });
+
+    it('what the user opened, the MCP server included, is kept on this computer under one key and is open at the next launch', async () => {
+      withMcp();
+      const first = await render({}, true, false);
+      nameOf(first.el, 'data')!.click();
+      mcpName(first.el).click();
+      first.fixture.detectChanges();
+      expect(JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) ?? 'null'), 'the groups opened are written under the one key').toEqual(['data', 'mcp']);
+      first.fixture.destroy();
+
+      const next = await render({}, true, false);
+      expect(nameOf(next.el, 'data')!.getAttribute('aria-expanded'), 'Data opened before is open at the next launch').toBe('true');
+      expect(next.el.querySelector('.danger-zone'), 'and shows its content').not.toBeNull();
+      expect(mcpName(next.el).getAttribute('aria-expanded'), 'the MCP server opened before is open at the next launch').toBe('true');
+      expect(nameOf(next.el, 'updates')!.getAttribute('aria-expanded'), 'Updates, never opened, stays closed').toBe('false');
+      expect(nameOf(next.el, 'developer')!.getAttribute('aria-expanded'), 'Developer, never opened, stays closed').toBe('false');
+
+      nameOf(next.el, 'data')!.click();
+      next.fixture.detectChanges();
+      expect(JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) ?? 'null'), 'a group closed again is taken off the key').toEqual(['mcp']);
+    });
+
+    it('Local test brokers sits between the MCP server and Developer, starts closed, and is kept open under the one key', async () => {
+      const first = await render({}, true, false);
+      const brokers = first.el.querySelector('app-settings-local-brokers')!;
+      expect(brokers?.previousElementSibling?.tagName, 'after the MCP server, as Settings.dc.html orders them').toBe('APP-SETTINGS-MCP');
+      expect(brokers.nextElementSibling, 'before Developer').toBe(section(first.el, 'developer'));
+      const name = () => first.el.querySelector<HTMLButtonElement>('section[aria-label="Local test brokers"] h2 > button')!;
+      expect(name().getAttribute('aria-expanded'), 'Local test brokers starts closed').toBe('false');
+      expect(localBrokers.load, 'and asks nothing of the API while closed').not.toHaveBeenCalled();
+
+      localBrokers.load.mockReturnValueOnce(of({ docker: 'notAsked', brokers: [] }));
+      name().click();
+      await first.refresh();
+      expect(localBrokers.load, 'opening it reads the state').toHaveBeenCalledTimes(1);
+      expect(JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) ?? 'null'), 'its opening is written under the one key').toEqual(['brokers']);
+      first.fixture.destroy();
+
+      localBrokers.load.mockReturnValueOnce(of({ docker: 'notAsked', brokers: [] }));
+      const next = await render({}, true, false);
+      expect(next.el.querySelector('section[aria-label="Local test brokers"] h2 > button')!.getAttribute('aria-expanded'),
+        'opened before, it is open at the next launch').toBe('true');
+    });
+
+    it('a kept value that is not a list of groups opens nothing', async () => {
+      localStorage.setItem(OPEN_GROUPS_KEY, '{"updates":true}');
+      const { el } = await render({}, true, false);
+      expect(GROUPS.map(g => nameOf(el, g.id)!.getAttribute('aria-expanded')), 'every group closed').toEqual(['false', 'false', 'false']);
+    });
+
+    it('a storage that throws leaves every group closed and the screen working', async () => {
+      withMcp();
+      localStorage.setItem(OPEN_GROUPS_KEY, '["updates","data","mcp","developer"]');
+      const read = Storage.prototype.getItem;
+      const write = Storage.prototype.setItem;
+      const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
+        if (key === OPEN_GROUPS_KEY) throw new DOMException('denied', 'SecurityError');
+        return read.call(this, key);
+      });
+      const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+        if (key === OPEN_GROUPS_KEY) throw new DOMException('full', 'QuotaExceededError');
+        write.call(this, key, value);
+      });
+      try {
+        const { el, fixture } = await render({}, true, false);
+        expect([...GROUPS.map(g => nameOf(el, g.id)!.getAttribute('aria-expanded')), mcpName(el).getAttribute('aria-expanded')],
+          'a storage that cannot be read leaves every group closed').toEqual(['false', 'false', 'false', 'false']);
+        expect(el.querySelector('[data-testid="theme"]'), 'the rest of the screen works').not.toBeNull();
+
+        const handleError = vi.spyOn(TestBed.inject(ErrorHandler), 'handleError');
+        nameOf(el, 'updates')!.click();
+        fixture.detectChanges();
+        expect(handleError, 'a storage that refuses the write is no error of the app').not.toHaveBeenCalled();
+        expect(nameOf(el, 'updates')!.getAttribute('aria-expanded'), 'a click still opens the group when the storage refuses the write').toBe('true');
+        expect(words(el.querySelector('[data-testid="current-version"]')), 'and its content shows').toBe('2.4.2');
+        expect(setItem, 'the open groups were offered to the storage').toHaveBeenCalledWith(OPEN_GROUPS_KEY, '["updates"]');
+      } finally {
+        getItem.mockRestore();
+        setItem.mockRestore();
+      }
+    });
   });
 });
