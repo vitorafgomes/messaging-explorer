@@ -78,6 +78,12 @@ Each step is its own pull request, starts with its failing tests, and leaves the
 
 Steps 1 to 4 change nothing a user sees: the web app keeps sending no header and acts on the active connection.
 
+## Runs and several connections
+
+Since 2026-11-26 several connections can be open, a run is bound to the connection it started on, and a connect or an activate closes none, so neither stops a run of a named connection. Before the web app posts the disconnect of one connection while another stays open, the active one included, it stops the runs of that connection only and waits until each has ended (`web-app/src/app/core/services/connection.service.ts#onBeforeClose`, `web-app/src/app/core/services/resubmit-run.service.ts#stopConnection`). A run started while the active connection has no stored id follows the active broker, so it is stopped the same way before a connect or an activate changes that broker (`web-app/src/app/core/services/connection.service.ts#afterUnnamedEnds`). Before a disconnect that leaves nothing open or a clear of all data, it stops every active run and waits until each has ended (`web-app/src/app/core/services/connection.service.ts#afterSwitchHook`, `web-app/src/app/core/services/resubmit-run.service.ts#stopAll`)
+
+The rule these sentences serve is on [[pages/invariants/bulk-operations-are-at-least-once]]: Stop cancels, and a run is never resumed.
+
 ## Risks
 
 - **An operation on the wrong broker.** The reason for the explicit connection on every call and for the 409. The defect to fear is a call that forgets the connection and silently acts on the active one: once step 5 is done, a request with no header from the web app should be refused too, and a test should say so.
