@@ -118,7 +118,7 @@ test('downloadUpdate sends the agreement as true only when it was given as true,
 test('the preload exposes exactly these members, setActiveRuns included', () => {
   const { exposed } = loadPreload();
   assert.deepEqual(Object.keys(exposed.electronAPI).sort(), [
-    'checkForUpdates', 'clearShellLogs', 'downloadUpdate', 'getApiPort', 'getApiSecret', 'getAppVersion', 'getDataFile',
+    'checkForUpdates', 'clearShellLogs', 'connectionsChanged', 'downloadUpdate', 'getApiPort', 'getApiSecret', 'getAppVersion', 'getDataFile',
     'getPackageType', 'getSelfUpdateBlocker', 'getShellLogs', 'getUpdateChannel', 'installUpdate', 'installUpdateVersion', 'isElectron',
     'listUpdateVersions', 'onChangeConnection', 'onNavigate', 'onUpdateStatus', 'openDevTools', 'platform', 'saveExportFile',
     'setActiveRuns', 'setUpdateChannel', 'showDataFile'
@@ -130,4 +130,10 @@ test('setActiveRuns sends only a number on the set-active-runs channel, never a 
   exposed.electronAPI.setActiveRuns(2, 'orders');
   exposed.electronAPI.setActiveRuns({ name: 'orders', body: 'x' });
   assert.deepEqual(sent, [['set-active-runs', 2], ['set-active-runs', NaN]], 'setActiveRuns must send one number and nothing else');
+});
+
+test('connectionsChanged sends the connections-updated channel alone, never an id or a name', () => {
+  const { exposed, sent } = loadPreload();
+  exposed.electronAPI.connectionsChanged('c-1', { name: 'orders' });
+  assert.deepEqual(sent, [['connections-updated']], 'connectionsChanged must send nothing with its channel');
 });

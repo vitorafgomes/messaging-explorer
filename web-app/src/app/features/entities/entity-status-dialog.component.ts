@@ -10,7 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Observable, finalize } from 'rxjs';
 import { ENTITY_STATUSES, EntityKind, EntityStatus, QueueInfo, SubscriptionInfo, TopicInfo } from '../../core/models';
-import { EntitySelectionService, QueueService, TopicService } from '../../core/services';
+import { EntitySelectionService, QueueService, TopicService, injectFor } from '../../core/services';
 import { connectionContext } from './connection-context';
 import { EnvironmentLineComponent } from '../../shared/environment-line.component';
 
@@ -21,6 +21,8 @@ export interface EntityStatusDialogData {
   topicName?: string;
   /** The status as read. */
   status: string;
+  /** The open connection the entity belongs to; absent for the connection active as the dialog opens. */
+  connectionId?: string | null;
 }
 
 /** How each status reads on screen: its name, its icon, what it stops, and the words of its confirmation. */
@@ -150,8 +152,8 @@ export const STATUS_TEXT: Record<EntityStatus, { label: string; icon: string; ef
 export class EntityStatusDialogComponent {
   readonly data = inject<EntityStatusDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject(MatDialogRef<EntityStatusDialogComponent>);
-  private readonly queues = inject(QueueService);
-  private readonly topics = inject(TopicService);
+  private readonly queues = injectFor(QueueService);
+  private readonly topics = injectFor(TopicService);
   private readonly selection = inject(EntitySelectionService);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

@@ -8,7 +8,7 @@ import { OverlayContainer } from '@angular/cdk/overlay';
 import { Component, computed, signal } from '@angular/core';
 import { App } from './app';
 import { routes } from './app.routes';
-import { ConnectionService, ConnectionGroupService, ThemeService, EntitySelectionService, DevSettingsService, ResubmitRun, ResubmitRunService } from './core/services';
+import { ConnectionService, ConnectionGroupService, ThemeService, EntitySelectionService, DevSettingsService, ResubmitRun, ResubmitRunService, OtherConnectionsAlertsService } from './core/services';
 import { DeadLetterNotificationService } from './core/services/dead-letter-notification.service';
 import { McpAppRequest, McpRequest, McpSettingsService, McpState } from './features/settings/mcp-settings.service';
 import { McpAppSettingsService } from './features/settings/mcp-app-settings.service';
@@ -27,7 +27,11 @@ describe('App', () => {
     connectionStatus$: status,
     saved$: connectionSaved,
     get isConnected() { return status.value.connected; },
-    connect: () => of(null),
+    connect: vi.fn((_id: string): Observable<unknown> => of(null)),
+    open: signal<{ connectionId: string | null }[]>([]),
+    isOpen(id: string) { return this.open().some(o => o.connectionId === id); },
+    activate: vi.fn((_id: string): Observable<unknown> => of({ connected: true })),
+    refreshOpen: vi.fn(),
     readStatus: vi.fn((): Observable<{ connected: boolean; connectionId?: string }> => of({ connected: false })),
     peekStatus: vi.fn((): Observable<{ connected: boolean; connectionId?: string }> => of({ connected: false })),
     refreshStatus: vi.fn(),
@@ -58,9 +62,10 @@ describe('App', () => {
 
   const mockEntitySelectionService = {
     navigateToSubscription: vi.fn(),
+    navigateToQueue: vi.fn(),
   };
 
-  const alerts = signal<{ topicName: string; subscriptionName: string; deadLetterMessageCount: number }[]>([]);
+  const alerts = signal<{ queueName?: string; topicName: string; subscriptionName: string; deadLetterMessageCount: number; connectionId?: string; connectionName?: string }[]>([]);
   const mockDlqService = {
     alerts,
     alertCount: computed(() => alerts().length),
@@ -91,6 +96,7 @@ describe('App', () => {
         { provide: ThemeService, useValue: mockThemeService },
         { provide: EntitySelectionService, useValue: mockEntitySelectionService },
         { provide: DeadLetterNotificationService, useValue: mockDlqService },
+        { provide: OtherConnectionsAlertsService, useValue: { watch: () => undefined } },
         { provide: ResubmitRunService, useValue: { activeRuns } },
         { provide: McpSettingsService, useValue: mockMcp },
         { provide: McpAppSettingsService, useValue: mockAppSettings },
@@ -107,10 +113,12 @@ describe('App', () => {
     mockMcp.answer.mockImplementation(() => of(undefined));
     mockMcp.appRequests.mockImplementation(() => of([]));
     mockConnectionService.readStatus.mockImplementation(() => of({ connected: false }));
+    mockConnectionService.activate.mockImplementation(() => of({ connected: true }));
     status.next({ connected: false });
     activeRuns.set([]);
     mcpState.set(null);
     mockConnectionService.currentConnectionId = null;
+    mockConnectionService.open.set([]);
     alerts.set([]);
     delete (window as any).electronAPI;
     localStorage.removeItem('dev-mode');
@@ -258,6 +266,48 @@ describe('App', () => {
       expect(downloadUpdate).not.toHaveBeenCalled();
     });
 
+    it('tells the shell when the open connections change, so the tray marks each of them, and sends no id with it', () => {
+      const connectionsChanged = vi.fn();
+      Object.assign((window as any).electronAPI, { connectionsChanged });
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      const before = connectionsChanged.mock.calls.length;
+
+      mockConnectionService.open.set([{ connectionId: 'c-prod' }, { connectionId: 'c-dev' }]);
+      fixture.detectChanges();
+
+      expect(connectionsChanged.mock.calls.length).toBe(before + 1);
+      expect(connectionsChanged.mock.calls.at(-1)).toStrictEqual([]);
+    });
+
+    it('a connection picked in the tray is connected when it is closed, and only made the active one when it is already open', () => {
+      let pick: (id: string) => void = () => {};
+      Object.assign((window as any).electronAPI, { onChangeConnection: (cb: (id: string) => void) => { pick = cb; } });
+      mockConnectionService.open.set([{ connectionId: 'c-prod' }]);
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+
+      pick('c-prod');
+      pick('c-dev');
+
+      expect(mockConnectionService.activate.mock.calls).toStrictEqual([['c-prod']]);
+      expect(mockConnectionService.connect.mock.calls).toStrictEqual([['c-dev']]);
+    });
+
+    it('a connection picked in the tray that cannot be opened says so and reads the open connections again', () => {
+      let pick: (id: string) => void = () => {};
+      Object.assign((window as any).electronAPI, { onChangeConnection: (cb: (id: string) => void) => { pick = cb; } });
+      mockConnectionService.connect.mockImplementationOnce(() => throwError(() => ({ status: 500 })));
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+
+      pick('c-dev');
+      fixture.detectChanges();
+
+      expect(document.querySelector('[matsnackbarlabel]')?.textContent?.trim()).toBe('The connection picked in the tray could not be opened.');
+      expect(mockConnectionService.refreshOpen).toHaveBeenCalledTimes(1);
+    });
+
     it('tells the shell how many resubmits run when one starts and when it ends, so quitting can ask first', () => {
       const setActiveRuns = vi.fn();
       Object.assign((window as any).electronAPI, { setActiveRuns });
@@ -373,7 +423,7 @@ describe('App', () => {
       expect(follows(toolbar.querySelector('.nav-separator')!, broker)).toBe(true);
     });
 
-    it('Notifications is named by the count of subscriptions with dead-letter messages, and its badge shows that count', () => {
+    it('Notifications is named by the count of queues and subscriptions with dead-letter messages, and its badge shows that count', () => {
       const fixture = render();
       const toolbar = toolbarOf(fixture);
       const button = () => toolbar.querySelector('button[mattooltip="Notifications"], button.notifications') as HTMLElement;
@@ -384,14 +434,99 @@ describe('App', () => {
 
       alerts.set([alert('email')]);
       fixture.detectChanges();
-      expect(button().getAttribute('aria-label'), 'one subscription, singular').toBe('Notifications: 1 subscription with dead-letter messages');
+      expect(button().getAttribute('aria-label'), 'one, singular').toBe('Notifications: 1 entity with dead-letter messages');
       expect(button().classList.contains('mat-badge-hidden')).toBe(false);
       expect(button().querySelector('.mat-badge-content')?.textContent?.trim(), 'the badge counts subscriptions').toBe('1');
 
-      alerts.set([alert('email'), alert('audit')]);
+      alerts.set([alert('email'), { queueName: 'orders', topicName: '', subscriptionName: '', deadLetterMessageCount: 2 }]);
       fixture.detectChanges();
-      expect(button().getAttribute('aria-label'), 'two subscriptions, plural').toBe('Notifications: 2 subscriptions with dead-letter messages');
+      expect(button().getAttribute('aria-label'), 'a subscription and a queue, plural').toBe('Notifications: 2 entities with dead-letter messages');
       expect(button().querySelector('.mat-badge-content')?.textContent?.trim()).toBe('2');
+    });
+
+    it('the bell lists a queue with dead-letter messages by its name, marked as a queue, beside a subscription under its topic', () => {
+      const fixture = render();
+      alerts.set([{ queueName: 'orders', topicName: '', subscriptionName: '', deadLetterMessageCount: 7 }, { topicName: 'events', subscriptionName: 'audit', deadLetterMessageCount: 4 }]);
+      fixture.detectChanges();
+
+      (toolbarOf(fixture).querySelector('button.notifications') as HTMLElement).click();
+      fixture.detectChanges();
+
+      const said = Array.from(document.querySelectorAll('.notification-menu .notif-item')).map(item => Array.from(item.children).map(c => c.textContent?.trim()));
+      expect(said).toStrictEqual([['Queue', 'orders'], ['events', 'audit']]);
+    });
+
+    it('with several connections open the toolbar says how many are connected and how many are shown, on the button that opens the list to connect or disconnect', () => {
+      localStorage.setItem('entities-hidden-connections', JSON.stringify(['c-dev']));
+      status.next({ connected: true, namespace: 'contoso-prod.servicebus.windows.net' });
+      const fixture = render();
+      expect(toolbarOf(fixture).querySelector('.open-summary'), 'nothing with one or none').toBeNull();
+      expect(toolbarOf(fixture).querySelector('.broker-name'), 'with one connection the toolbar names its broker').not.toBeNull();
+
+      mockConnectionService.open.set([{ connectionId: 'c-prod' }, { connectionId: 'c-dev' }, { connectionId: 'c-none' }]);
+      fixture.detectChanges();
+
+      mockConnectionService.currentConnectionId = 'c-prod';
+      status.next({ connected: true, namespace: 'contoso-prod.servicebus.windows.net' });
+      fixture.detectChanges();
+      const summary = toolbarOf(fixture).querySelector('app-open-connections-menu button.open-summary') as HTMLButtonElement;
+      expect(toolbarOf(fixture).querySelector('.broker-name'), 'with several the toolbar names no single broker').toBeNull();
+      expect(toolbarOf(fixture).querySelector('app-environment-chip'), 'and no single environment').toBeNull();
+      expect(summary.textContent?.trim()).toBe('3 connected, 2 shown');
+      expect(summary.getAttribute('title')).toBe('Connect or disconnect');
+      localStorage.removeItem('entities-hidden-connections');
+    });
+
+    describe('a click on an alert of the bell', () => {
+      const alert = { topicName: 'orders', subscriptionName: 'email', deadLetterMessageCount: 4 };
+      const settle = async () => { await new Promise(resolve => setTimeout(resolve, 150)); };
+
+      it('of another open connection makes that connection the active one first, then selects the subscription on it', async () => {
+        const fixture = render();
+        const order: string[] = [];
+        mockConnectionService.activate.mockImplementation((id: string) => { order.push(`activate ${id}`); return of({ connected: true }); });
+        mockEntitySelectionService.navigateToSubscription.mockImplementation((...args: unknown[]) => { order.push(`select ${args.join(' ')}`); });
+
+        fixture.componentInstance.onNotificationClick({ ...alert, connectionId: 'c-dev', connectionName: 'contoso-dev' });
+        await settle();
+
+        expect(order).toStrictEqual(['activate c-dev', 'select orders email c-dev']);
+        expect(TestBed.inject(Router).url).toBe('/entities');
+      });
+
+      it('of the connection the app works on activates nothing and selects the subscription', async () => {
+        const fixture = render();
+
+        fixture.componentInstance.onNotificationClick(alert);
+        await settle();
+
+        expect(mockConnectionService.activate).not.toHaveBeenCalled();
+        expect(mockEntitySelectionService.navigateToSubscription.mock.calls).toStrictEqual([['orders', 'email', undefined]]);
+      });
+
+      it('for a queue selects the queue, on the connection the alert names', async () => {
+        const fixture = render();
+
+        fixture.componentInstance.onNotificationClick({ queueName: 'orders', topicName: '', subscriptionName: '', deadLetterMessageCount: 3, connectionId: 'c-dev', connectionName: 'contoso-dev' });
+        await settle();
+
+        expect(mockEntitySelectionService.navigateToQueue.mock.calls).toStrictEqual([['orders', 'c-dev']]);
+        expect(mockEntitySelectionService.navigateToSubscription).not.toHaveBeenCalled();
+      });
+
+      it('of a connection that is no longer open selects nothing, says so and reads the open connections again', async () => {
+        const fixture = render();
+        mockConnectionService.activate.mockImplementation(() => throwError(() => ({ status: 404 })));
+
+        fixture.componentInstance.onNotificationClick({ ...alert, connectionId: 'c-dev', connectionName: 'contoso-dev' });
+        await settle();
+
+        expect(mockEntitySelectionService.navigateToSubscription, 'nothing is selected on the connection that stayed active').not.toHaveBeenCalled();
+        expect(TestBed.inject(Router).url).not.toBe('/entities');
+        fixture.detectChanges();
+        expect(document.querySelector('[matsnackbarlabel]')?.textContent?.trim()).toBe('contoso-dev is no longer connected.');
+        expect(mockConnectionService.refreshOpen).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('while a resubmit runs, the bell carries the spinner and the percent, is named by the run, and opens the run card with Open, Pause and Stop on the environment and the connection', async () => {

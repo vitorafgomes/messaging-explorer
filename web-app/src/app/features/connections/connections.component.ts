@@ -1,4 +1,4 @@
-import {Component, OnInit, inject, WritableSignal, signal, computed, DestroyRef, ChangeDetectorRef, ApplicationRef} from '@angular/core';
+import { Component, OnInit, inject, WritableSignal, signal, computed, DestroyRef, ChangeDetectorRef, ApplicationRef, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
@@ -18,6 +18,7 @@ import { ManageGroupDialogComponent } from './manage-group-dialog.component';
 import { ExportConnectionsDialogComponent, ExportConnectionsDialogResult } from './export-connections-dialog.component';
 import { ImportConnectionsDialogComponent, ImportConnectionsDialogData } from './import-connections-dialog.component';
 import { EnvironmentChipComponent } from '../../shared/environment-chip.component';
+import { connectFailureSentence } from './connect-failure';
 
 interface EnvironmentBlock {
   key: string;
@@ -49,17 +50,6 @@ function readCollapsed(): Record<string, boolean> {
   }
 }
 
-/** The sentence for the reason code the connect route answers, with the target; the general line when it gave none. */
-function connectFailureSentence(code: unknown, target: string): string {
-  switch (code) {
-    case 'connection-refused': return `The broker at ${target} refused the connection. Check the host name and the port.`;
-    case 'host-not-found': return `The host of ${target} was not found. Check the host name.`;
-    case 'timeout': return `The broker at ${target} did not answer in time. Check the host name, the port and the network.`;
-    case 'tls': return `The TLS handshake with ${target} failed. Check the TLS setting and the port.`;
-    case 'credentials-refused': return `The broker at ${target} refused the user name or the password. Check the user name and the password.`;
-    default: return 'Check the target, the credentials and the port of this connection.';
-  }
-}
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -239,7 +229,12 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
                           <span class="last-used muted">{{ connection.lastUsedAt ? (connection.lastUsedAt | date:'medium') : 'Never' }}</span>
                           <div class="row-actions">
                         @if (connection.isConnected) {
-                          <a matButton="outlined" routerLink="/entities">Open entities</a>
+                          @if (isWorkingOn(connection)) {
+                            <a matButton="outlined" routerLink="/entities">Open entities</a>
+                          } @else {
+                            <button matButton="outlined" type="button" (click)="openEntities(connection)">Open entities</button>
+                          }
+                          <button matButton type="button" [attr.aria-label]="'Disconnect from ' + connection.name" (click)="disconnectOne(connection)">Disconnect</button>
                         } @else {
                           <button
                             matButton="filled"
@@ -320,8 +315,10 @@ export class ConnectionsComponent implements OnInit {
   readonly summary = computed(() => {
     const clients = this.groups().filter(g => g.type === 'client').length;
     const environments = this.groups().filter(g => g.type === 'environment').length;
+    const connected = this.connections().filter(c => c.isConnected).length;
     return `${plural(this.connections().length, 'connection', 'connections')}, ${plural(clients, 'client', 'clients')}, `
-      + `${plural(environments, 'environment', 'environments')}. One connection is active at a time.`;
+      + `${plural(environments, 'environment', 'environments')}.`
+      + (connected === 0 ? '' : connected === 1 ? ' 1 is connected.' : ` ${connected} are connected at the same time.`);
   });
 
   /** The connections as the list draws them: a block for each client, its environments inside, the ones with no client last. */
@@ -399,9 +396,15 @@ export class ConnectionsComponent implements OnInit {
     this.loadData();
   }
 
-  /** Marks each connection by {@link isActive}, so the list and the status can answer in either order. */
+  /** Marks the connections again whenever the list of open connections is read. */
+  private readonly followOpen = effect(() => {
+    this.connectionService.open();
+    untracked(() => this.markActive());
+  });
+
+  /** Marks each connection that is open, or active by {@link isActive}, so the list and the status can answer in either order. */
   private markActive(): void {
-    this.connections.set(this.connections().map(c => ({ ...c, isConnected: this.isActive(c) })));
+    this.connections.set(this.connections().map(c => ({ ...c, isConnected: this.isActive(c) || this.connectionService.isOpen(c.id) })));
     this.buildTree();
   }
 
@@ -603,7 +606,8 @@ export class ConnectionsComponent implements OnInit {
     this.dialog.open(ConfirmDialogComponent, { width: '560px', data }).afterClosed().pipe(
       switchMap(confirmed => {
         if (!confirmed) return EMPTY;
-        const first: Observable<unknown> = active ? this.connectionService.disconnect() : of(null);
+        const first: Observable<unknown> = active ? this.connectionService.disconnect()
+          : this.connectionService.isOpen(connection.id) ? this.connectionService.disconnectOne(connection.id) : of(null);
         return first.pipe(switchMap(() => this.connectionService.deleteConnection(connection.id)));
       }),
       takeUntilDestroyed(this.destroyRef)
@@ -627,6 +631,27 @@ export class ConnectionsComponent implements OnInit {
       return environment.name ? `${client.name}, ${environment.name}` : client.name;
     }
     return 'Ungrouped, no environment';
+  }
+
+  /** Whether this is the connection the app works on now: the active one, which Entities and Monitoring show. */
+  isWorkingOn(connection: ServiceBusConnection): boolean {
+    return this.isActive(connection);
+  }
+
+  /** Makes an open connection the one the app works on, closing none, and shows its entities. */
+  openEntities(connection: ServiceBusConnection): void {
+    this.connectionService.activate(connection.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => this.router.navigate(['/entities']),
+      error: () => this.snackBar.open(`${connection.name} is no longer connected.`, 'Close', { duration: 5000 })
+    });
+  }
+
+  /** Closes one open connection and leaves the others open. */
+  disconnectOne(connection: ServiceBusConnection): void {
+    this.connectionService.disconnectOne(connection.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => this.snackBar.open(`Disconnected from ${connection.name}`, 'Close', { duration: 3000 }),
+      error: () => this.snackBar.open(`${connection.name} was not disconnected: the local API answered with an error.`, 'Close', { duration: 5000 })
+    });
   }
 
   /** Active by what the service knows now: the id of the active connection when it knows one, else the target the API reports. */

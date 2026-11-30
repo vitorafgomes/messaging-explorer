@@ -2,7 +2,7 @@
 title: "Api: Tests"
 version: "1.0"
 date: 2026-11-13
-updated: 2026-11-14
+updated: 2026-11-24
 changes: "v1.0: split out of the Api service page; the cancel test covers a queue and a topic"
 page_type: service
 status: active
@@ -48,5 +48,7 @@ One topic of [[pages/services/api|Api]]; the map lists the others.
 - `McpGateTests.cs`, `McpSettingsRouteTests.cs`, `McpToolTests.cs` (since 2026-11-19): the gate of `/mcp`, the Settings routes and the reading tools; listed on [[pages/services/api/mcp-server]].
 - `McpSendToolTests.cs`, `McpRequestTests.cs` (since 2026-11-20): the send tools, the requests that wait for the user, the production ask and the never-asked mark; listed on [[pages/services/api/mcp-asking-and-sending]].
 - `McpRemoveToolTests.cs`, `McpEntityToolTests.cs`, `McpAppSettingsTests.cs`, `McpReadMessageTests.cs` (since 2026-11-20): listed on [[pages/services/api/mcp-moving-and-removing]], [[pages/services/api/mcp-administering-entities]], [[pages/services/api/mcp-app-settings]] and [[pages/services/api/mcp-reading]]; `McpToolTests.cs#AssertStructuredContent` checks the structured content of every tool answer.
+- `LocalBrokerCommandTests.cs`, `LocalBrokerFilesTests.cs`, `LocalBrokerServiceTests.cs`, `LocalBrokerRouteTests.cs`, `LocalBrokerMaskingTests.cs`, `LocalBrokerShutdownTests.cs` (since 2026-11-23): listed on [[pages/services/api/local-brokers]].
+- `HistoryTests.cs`, `HistoryRecordingTests.cs` (since 2026-11-24): on [[pages/services/api/history]], [[pages/services/api/history-readings]].
 - `MonitoringControllerTests.cs`: the history clamp, the `counts` route (body, request token, 404, 400 that never calls the provider, the constant 500, names with `/`, `+` and `%`), the API key on the monitoring routes, and the snapshot answer before the first poll and after a failed one (`src/ServiceBusExplorer.Api.Tests/MonitoringControllerTests.cs#On_demand_refresh_of_one_queue_reads_its_counts_now_with_the_request_token_and_answers_them`, `src/ServiceBusExplorer.Api.Tests/MonitoringControllerTests.cs#On_demand_refresh_that_names_neither_one_queue_nor_one_subscription_answers_400_and_never_calls_the_provider`, `src/ServiceBusExplorer.Api.Tests/MonitoringControllerTests.cs#The_snapshot_route_answers_no_snapshot_before_the_first_poll_and_never_an_empty_one_that_looks_like_an_empty_namespace`).
 - **No test beyond the error body, the names, the entity administration, the message routes and the session routes above:** the rest of `QueuesController` and `TopicsController`. **No test at all:** `ConnectionGroupsController`, port resolution, the loopback binding. The bulk algorithms themselves are exercised only at Core level (`src/ServiceBusExplorer.Core.Tests/Providers/Azure/AzureServiceBusProviderBatchTests.cs`). See [[pages/conventions/testing]].

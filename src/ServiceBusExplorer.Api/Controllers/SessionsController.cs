@@ -1,3 +1,4 @@
+using ServiceBusExplorer.Api.Connections;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -24,7 +25,7 @@ public class SessionsController : ControllerBase
         _logger = logger;
     }
 
-    private static IMessagingProvider? GetProvider() => ConnectionsController.GetCurrentProvider();
+    private IMessagingProvider? GetProvider() => RequestConnection.Of(HttpContext, ConnectionsController.Registry).Provider;
 
     [HttpGet(QueueBase)]
     public Task<ActionResult<SessionList>> GetQueueSessions(string name, [FromQuery] int maxMessages = 1000) =>

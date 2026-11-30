@@ -49,6 +49,25 @@ public class RabbitMQManagementClientTests
     }
 
     [Fact]
+    public async Task The_queue_list_carries_the_acknowledged_deliveries_and_their_rate_as_the_management_API_counts_them()
+    {
+        const string body = """
+            [
+              {"name":"orders","messages_ready":3,"message_stats":{"ack":48310,"ack_details":{"rate":0.5},"deliver_details":{"rate":2.0}}},
+              {"name":"orders.dlq","messages_ready":1,"message_stats":{"publish_details":{"rate":1.0}}},
+              {"name":"idle","messages_ready":0}
+            ]
+            """;
+        using var client = NewClient(new RecordingHandler(HttpStatusCode.OK, body));
+
+        var queues = (await client.GetQueuesAsync()).ToDictionary(q => q.Name);
+
+        Assert.Equal((48310L, 0.5), (queues["orders"].AcknowledgedMessageCount, queues["orders"].AcknowledgedPerSecond));
+        Assert.Equal((0L, 0.0), (queues["orders.dlq"].AcknowledgedMessageCount, queues["orders.dlq"].AcknowledgedPerSecond));
+        Assert.Equal((0L, 0.0), (queues["idle"].AcknowledgedMessageCount, queues["idle"].AcknowledgedPerSecond));
+    }
+
+    [Fact]
     public async Task A_management_call_the_broker_answers_with_500_throws_and_still_disposes_the_response()
     {
         var handler = new RecordingHandler(HttpStatusCode.InternalServerError, "broker failure");

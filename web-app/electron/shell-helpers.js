@@ -496,7 +496,25 @@ function describeApiExit(exit) {
   return `it was stopped by signal ${exit.signal}`;
 }
 
+/** The ids of the connections the API holds open, from its answer; none when the answer is not that list. */
+function openConnectionIds(answer) {
+  const open = answer && Array.isArray(answer.connections) ? answer.connections : [];
+  return new Set(open.map(connection => connection && connection.connectionId).filter(Boolean));
+}
+
+/** One connection of the tray menu, checked while it is open; its label is its name, never a part of its connection string. */
+function trayConnectionItem(connection, openIds, onPick) {
+  return {
+    label: connection.name || 'Unnamed connection',
+    type: 'checkbox',
+    checked: openIds.has(connection.id),
+    click: () => onPick(connection.id)
+  };
+}
+
 module.exports = {
+  openConnectionIds,
+  trayConnectionItem,
   failedInstallNotice,
   describeApiExit,
   downloadAgreedUpdate,

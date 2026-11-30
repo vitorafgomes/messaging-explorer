@@ -1,3 +1,4 @@
+using ServiceBusExplorer.Api.Connections;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -61,7 +62,7 @@ public class NamespaceController : ControllerBase
     [HttpGet("properties")]
     public async Task<ActionResult<NamespaceInfo>> Properties()
     {
-        var provider = ConnectionsController.GetCurrentProvider();
+        var provider = RequestConnection.Of(HttpContext, ConnectionsController.Registry).Provider;
         if (provider is null)
             return BadRequest(new { message = "No messaging provider connected. Please connect to a provider first." });
         if (!provider.Capabilities.SupportsNamespaceProperties)
@@ -128,7 +129,7 @@ public class NamespaceController : ControllerBase
     /// <summary>400 when no provider is connected or it has no definitions; null when <paramref name="provider"/> may be called.</summary>
     private BadRequestObjectResult? Refusal(out IMessagingProvider provider)
     {
-        provider = ConnectionsController.GetCurrentProvider()!;
+        provider = RequestConnection.Of(HttpContext, ConnectionsController.Registry).Provider!;
         if (provider is null)
             return BadRequest(new { message = "No messaging provider connected. Please connect to a provider first." });
         return provider.Capabilities.SupportsDefinitions

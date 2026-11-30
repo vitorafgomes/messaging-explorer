@@ -955,3 +955,32 @@ test('main.js records the version before it restarts to install, and reads the r
   assert.match(main, /const notice = failedInstallNotice\(\{ pending: store\.get\('pendingInstall'\), installedVersion: app\.getVersion\(\) \}\);\s*store\.delete\('pendingInstall'\);/,
     'the record is read and removed in one place, so the notice shows once');
 });
+
+test('the tray marks every connection that is open, not one, and a click names the connection it was built for', () => {
+  const { openConnectionIds, trayConnectionItem } = require('./shell-helpers');
+  const open = openConnectionIds({ connections: [{ connectionId: 'c-1' }, { connectionId: 'c-3' }, { connectionId: null }] });
+  const clicked = [];
+  const items = [{ id: 'c-1', name: 'orders-prod' }, { id: 'c-2', name: 'orders-dev' }, { id: 'c-3', name: 'orders-test' }]
+    .map(connection => trayConnectionItem(connection, open, id => clicked.push(id)));
+
+  assert.deepEqual(items.map(item => [item.label, item.type, item.checked]), [['orders-prod', 'checkbox', true], ['orders-dev', 'checkbox', false], ['orders-test', 'checkbox', true]]);
+  items[1].click();
+  assert.deepEqual(clicked, ['c-2']);
+});
+
+test('when the open connections cannot be read the tray marks none, and a connection without a name is labelled without its connection string', () => {
+  const { openConnectionIds, trayConnectionItem } = require('./shell-helpers');
+  for (const answer of [[], null, undefined, { connections: null }, 'oops']) {
+    assert.equal(openConnectionIds(answer).size, 0);
+  }
+  const item = trayConnectionItem({ id: 'c-1', connectionString: 'Endpoint=sb://sample.example.net/;SharedAccessKey=secret' }, new Set(), () => {});
+  assert.equal(item.checked, false);
+  assert.equal(item.label, 'Unnamed connection');
+});
+
+test('main.js builds the tray from the open connections of the API and rebuilds it when the page says they changed, trusting no argument', () => {
+  const main = require('node:fs').readFileSync(require('node:path').join(__dirname, 'main.js'), 'utf8');
+  assert.match(main, /openConnectionIds\(await fetchFromAPI\('connections\/open'\)\)/);
+  assert.match(main, /ipcMain\.on\('connections-updated', \(\) => \{/);
+  assert.doesNotMatch(main, /set-active-connection|activeConnectionId/);
+});

@@ -8,7 +8,7 @@ import { MatChipsModule } from '@angular/material/chips';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { SubscriptionInfo, SubscriptionRuleInfo } from '../../core/models';
-import { EntitySelectionService, TopicService } from '../../core/services';
+import { EntitySelectionService, TopicService, injectForSelection, injectSelectionData } from '../../core/services';
 import { ProviderService } from '../../core/services/provider.service';
 import { describeFilter } from './rule-validation';
 import { RuleFormDialogComponent, RuleFormDialogData } from './rule-form-dialog.component';
@@ -129,7 +129,12 @@ const FILTER_LABELS: Record<string, string> = { Sql: 'SQL', Correlation: 'Correl
 })
 export class SubscriptionRulesComponent {
   private readonly dialog = inject(MatDialog);
-  private readonly topics = inject(TopicService);
+  private readonly topicsOf = injectForSelection(TopicService);
+  private readonly onConnection = injectSelectionData();
+
+  private get topics(): TopicService {
+    return this.topicsOf();
+  }
   private readonly selection = inject(EntitySelectionService);
   private readonly providerService = inject(ProviderService);
 
@@ -160,7 +165,7 @@ export class SubscriptionRulesComponent {
 
   remove(rule: SubscriptionRuleInfo): void {
     // ponytail: "last rule" is judged from the list on screen, which another client may have shortened; re-read the list before confirming if that matters.
-    const data: RuleDeleteDialogData = { ...this.where(), ruleName: rule.name, isLast: this.rules().length === 1 };
+    const data: RuleDeleteDialogData = { ...this.where(), ruleName: rule.name, isLast: this.rules().length === 1, ...this.onConnection() };
     this.dialog.open(RuleDeleteDialogComponent, { data, width: '560px', maxWidth: '95vw', role: 'alertdialog' })
       .afterClosed().subscribe(changed => { if (changed) this.reload(); });
   }
@@ -193,7 +198,7 @@ export class SubscriptionRulesComponent {
   }
 
   private openForm(data: RuleFormDialogData): void {
-    this.dialog.open(RuleFormDialogComponent, { data, width: '720px', maxWidth: '95vw' })
+    this.dialog.open(RuleFormDialogComponent, { data: { ...data, ...this.onConnection() }, width: '720px', maxWidth: '95vw' })
       .afterClosed().subscribe(changed => { if (changed) this.reload(); });
   }
 }

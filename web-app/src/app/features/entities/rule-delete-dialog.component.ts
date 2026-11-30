@@ -7,7 +7,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { finalize } from 'rxjs';
-import { TopicService } from '../../core/services';
+import { TopicService, injectFor } from '../../core/services';
 import { connectionContext } from './connection-context';
 import { EnvironmentLineComponent } from '../../shared/environment-line.component';
 
@@ -17,6 +17,8 @@ export interface RuleDeleteDialogData {
   ruleName: string;
   /** The rule is the only one in the list shown; deleting it stops delivery to the subscription. */
   isLast: boolean;
+  /** The open connection the entity belongs to; absent for the connection active as the dialog opens. */
+  connectionId?: string | null;
 }
 
 /**
@@ -103,7 +105,7 @@ export interface RuleDeleteDialogData {
 export class RuleDeleteDialogComponent {
   readonly data = inject<RuleDeleteDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject(MatDialogRef<RuleDeleteDialogComponent>);
-  private readonly topics = inject(TopicService);
+  private readonly topics = injectFor(TopicService);
 
   readonly context = connectionContext();
   readonly typed = signal('');

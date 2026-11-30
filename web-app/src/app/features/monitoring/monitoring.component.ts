@@ -15,6 +15,8 @@ import { MonitoringService, ConnectionService } from '../../core/services';
 import { MonitoringSnapshot, MonitoringEntity, MonitoringStatus, MonitoringSubscription } from '../../core/models';
 import { MonitoringCountsComponent, REFRESH_PERIODS } from './monitoring-counts.component';
 import { MonitoringMetricsComponent } from './monitoring-metrics.component';
+import { MonitoringOperationsComponent } from './monitoring-operations.component';
+import { MonitoringConnectionsComponent } from './monitoring-connections.component';
 import { ProviderType } from '../../core/models';
 
 /** How long the screen waits for the API's answer before it says the request timed out. */
@@ -49,7 +51,7 @@ interface SnapshotHistory {
 @Component({
   selector: 'app-monitoring',
   standalone: true,
-  imports: [CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatTableModule, MatTabsModule, MonitoringCountsComponent, MonitoringMetricsComponent],
+  imports: [CommonModule, RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatTableModule, MatTabsModule, MonitoringCountsComponent, MonitoringMetricsComponent, MonitoringOperationsComponent, MonitoringConnectionsComponent],
   template: `
     <div class="monitoring-container">
       <div class="monitoring-header">
@@ -184,6 +186,10 @@ interface SnapshotHistory {
               </div>
             </section>
           }
+
+          <app-monitoring-connections [at]="status()!.snapshot!.timestamp" />
+
+          <app-monitoring-operations [at]="status()!.snapshot!.timestamp" [processed]="status()!.snapshot!.processed" />
 
           @if (queues().length > 0) {
             <section class="table-section">

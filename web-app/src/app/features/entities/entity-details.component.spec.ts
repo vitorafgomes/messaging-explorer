@@ -1172,6 +1172,48 @@ describe('EntityDetailsComponent as Main.dc.html draws the panel', () => {
     expect(queueService['purgeMessages']).toHaveBeenCalledWith('orders', 'deadletter');
   });
 
+  it('a purge and a delete from the panel go to the connection the selected entity belongs to, not to the active one', async () => {
+    const bound = { purgeMessages: vi.fn(() => of({ success: true })), deleteQueue: vi.fn(() => of(undefined)) };
+    const withConnection = () => {
+      const fixture = render({ selection: { ...queue(), connectionId: 'c1' } });
+      queueService['on'] = vi.fn(() => bound);
+      closed = true;
+      return fixture;
+    };
+
+    (await openMenu(withConnection()))[3].click();
+    TestBed.resetTestingModule();
+    const menu = await openMenu(withConnection());
+    menu[menu.length - 1].click();
+
+    expect(queueService['on']).toHaveBeenCalledWith('c1');
+    expect(bound.purgeMessages).toHaveBeenCalledWith('orders', 'deadletter');
+    expect(bound.deleteQueue).toHaveBeenCalledWith('orders');
+    expect(queueService['purgeMessages']).not.toHaveBeenCalled();
+    expect(queueService['deleteQueue']).not.toHaveBeenCalled();
+  });
+
+  it('the components inside the panel read from the connection of the entity it shows: the counts are polled there', async () => {
+    const bound = { getQueue: vi.fn(() => NEVER) };
+    const fixture = render({ selection: { ...queue(), connectionId: 'c1' } });
+    queueService['on'] = vi.fn(() => bound);
+
+    await new Promise(resolve => setTimeout(resolve, 20));
+    fixture.destroy();
+
+    expect(queueService['on']).toHaveBeenCalledWith('c1');
+    expect(bound.getQueue).toHaveBeenCalledWith('orders');
+    expect(queueService['getQueue'], 'nothing was read from the active connection').not.toHaveBeenCalled();
+  });
+
+  it('Create from the panel opens the form for the connection of the selected entity', () => {
+    const fixture = render({ selection: { ...queue(), connectionId: 'c1' } });
+
+    fixture.componentInstance.create('queue');
+
+    expect(open.mock.calls.at(-1)![1].data).toStrictEqual({ mode: 'create', kind: 'queue', topicName: undefined, connectionId: 'c1' });
+  });
+
   it('a purge the API refuses says why, for a queue and for a subscription, instead of only that it failed', async () => {
     const refused = () => throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'A stream cannot be purged: it keeps its messages until its retention removes them.' } }));
     let fixture = render({ selection: queue() });

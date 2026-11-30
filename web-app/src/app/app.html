@@ -15,7 +15,10 @@
   <span class="nav-separator" aria-hidden="true"></span>
 
   @if (connectionStatus$ | async; as status) {
-    @if (status.connected) {
+    @if (status.connected && openSummary()) {
+      <span class="broker"></span>
+      <app-open-connections-menu [summary]="openSummary()" />
+    } @else if (status.connected) {
       @if (environment()?.mark; as mark) {
         <span class="environment"><span class="visually-hidden">Environment: </span><app-environment-chip [name]="mark.name" [isProduction]="mark.isProduction" /></span>
       }
@@ -84,11 +87,14 @@
   <mat-menu #notifMenu="matMenu" class="notification-menu">
     <app-resubmit-run-indicator [environment]="environment()?.mark?.name" />
     @if (dlqService.hasAlerts()) {
-      @for (alert of dlqService.alerts(); track alert.subscriptionName) {
+      @for (alert of dlqService.alerts(); track (alert.connectionId ?? '') + '|' + (alert.queueName ?? '') + '|' + alert.topicName + '|' + alert.subscriptionName) {
         <button mat-menu-item (click)="onNotificationClick(alert)">
           <div class="notif-item">
-            <small class="notif-topic">{{ alert.topicName }}</small>
-            <div class="notif-sub">{{ alert.subscriptionName }}</div>
+            @if (alert.connectionName) {
+              <small class="notif-connection">{{ alert.connectionName }}</small>
+            }
+            <small class="notif-topic">{{ alert.queueName ? 'Queue' : alert.topicName }}</small>
+            <div class="notif-sub">{{ alert.queueName ?? alert.subscriptionName }}</div>
           </div>
           <span class="notif-count">{{ alert.deadLetterMessageCount }}</span>
         </button>

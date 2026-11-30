@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
-import { ApiService } from './api.service';
+import { ApiCalls, ApiService, onConnection } from './api.service';
 import { apiPath } from './api-path';
 import {
   QueueInfo, MessageInfo, SendMessageRequest, BatchOperationResult, DeleteBatchRequest, ResubmitBatchRequest, MoveBatchRequest, QueueCreateOptions, QueueUpdate,
@@ -20,7 +20,13 @@ import {
   providedIn: 'root'
 })
 export class QueueService {
-  private api = inject(ApiService);
+  private readonly root = inject(ApiService);
+  private readonly api: ApiCalls = this.root;
+
+  /** The same calls, sent to one open connection instead of the active one. */
+  on(connectionId: string): this {
+    return onConnection(this, this.root, connectionId);
+  }
 
   /**
    * Gets all queues from the current messaging provider.
@@ -145,8 +151,8 @@ export class QueueService {
    * @param sequenceNumbers - Array of sequence numbers to resubmit
    * @returns Observable with batch operation result containing success/failure counts and details
    */
-  resubmitDeadLetterMessages(queueName: string, sequenceNumbers: number[], newMessageIdOnDuplicateDetection = false): Observable<BatchOperationResult> {
-    const request: ResubmitBatchRequest = { sequenceNumbers, newMessageIdOnDuplicateDetection };
+  resubmitDeadLetterMessages(queueName: string, sequenceNumbers: number[], newMessageIdOnDuplicateDetection = false, automatic = false): Observable<BatchOperationResult> {
+    const request: ResubmitBatchRequest = { sequenceNumbers, newMessageIdOnDuplicateDetection, ...(automatic && { automatic }) };
     return this.api.post<BatchOperationResult>(apiPath`queues/${queueName}/deadletter/resubmit-batch`, request);
   }
 
@@ -192,8 +198,8 @@ export class QueueService {
   }
 
   /** Resubmits the given transfer dead-letter messages to the queue itself. */
-  resubmitTransferDeadLetterMessages(queueName: string, sequenceNumbers: number[], newMessageIdOnDuplicateDetection = false): Observable<BatchOperationResult> {
-    const request: ResubmitBatchRequest = { sequenceNumbers, newMessageIdOnDuplicateDetection };
+  resubmitTransferDeadLetterMessages(queueName: string, sequenceNumbers: number[], newMessageIdOnDuplicateDetection = false, automatic = false): Observable<BatchOperationResult> {
+    const request: ResubmitBatchRequest = { sequenceNumbers, newMessageIdOnDuplicateDetection, ...(automatic && { automatic }) };
     return this.api.post<BatchOperationResult>(apiPath`queues/${queueName}/transferdeadletter/resubmit-batch`, request);
   }
 

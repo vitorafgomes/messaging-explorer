@@ -3,6 +3,7 @@ import { EMPTY, Observable, ReplaySubject, firstValueFrom } from 'rxjs';
 import { expand, map, skip, takeUntil, takeWhile } from 'rxjs/operators';
 import { BatchOperationResult, MessageInfo } from '../models';
 import { QueueService } from './queue.service';
+import { forConnection, targetOfConnection } from './for-connection';
 import { TopicService } from './topic.service';
 import { ConnectionService } from './connection.service';
 import { isNotFoundInScanWindow, isPossibleDuplicate } from './bulk-operations.service';
@@ -15,6 +16,8 @@ export interface ResubmitRunTarget {
   entityName: string;
   topicName?: string;
   subQueue: 'deadletter' | 'transferdeadletter';
+  /** The open connection the entity belongs to; absent for the connection active as the run starts, which start() then writes here. */
+  connectionId?: string | null;
 }
 
 /** Set before a run starts; never changed while it runs. */
@@ -76,6 +79,8 @@ export interface LeftBehind {
   error: string;
   /** The batch of the run that read it. */
   batch?: number;
+  /** The message as the run read it, body included. */
+  message?: MessageInfo;
 }
 
 export interface ReasonTotals {
@@ -86,7 +91,7 @@ export interface ReasonTotals {
   possibleDuplicates: number;
 }
 
-/** Counters of a run; the messages themselves are never kept. */
+/** Counters of a run. */
 export interface ResubmitRunProgress {
   status: ResubmitRunStatus;
   /** The dead-letter count read at the start (N), or the number of messages a retry tries again. */
@@ -133,6 +138,8 @@ export interface ResubmitRunReport {
   leftByFilter: number;
   cycles: number;
   byReason: ReasonTotals[];
+  /** Every message the run resubmitted, whole as it was read, in the shape an export of messages writes. */
+  resubmittedMessages: MessageInfo[];
   failedMessages: LeftBehind[];
   possibleDuplicateMessages: LeftBehind[];
 }
@@ -175,7 +182,7 @@ export function formatDuration(ms: number, withSeconds = false): string {
 }
 
 function keyOf(target: ResubmitRunTarget): string {
-  return [target.entityType, target.topicName ?? '', target.entityName, target.subQueue].join('\u0000');
+  return [target.connectionId ?? '', target.entityType, target.topicName ?? '', target.entityName, target.subQueue].join('\u0000');
 }
 
 /**
@@ -189,6 +196,8 @@ export class ResubmitRun {
   readonly startedAt: number;
   readonly failed: LeftBehind[] = [];
   readonly possibleDuplicates: LeftBehind[] = [];
+  // ponytail: every resubmitted message stays in memory with its body until the run is cleared; write them to a file as the run goes if runs of very many large messages are needed.
+  readonly resubmittedMessages: MessageInfo[] = [];
   readonly done: Promise<void>;
   readonly progress = signal<ResubmitRunProgress>({
     status: 'running', total: 0, read: 0, matched: 0, resubmitted: 0, failed: 0, possibleDuplicates: 0,
@@ -216,6 +225,8 @@ export class ResubmitRun {
   private readonly stopped = firstValueFrom(this.stop$);
   private lockWaitMs: number | null = null;
   private readonly retrying: boolean;
+  /** The messages the run is resubmitting, by sequence number, until each has an outcome. */
+  private readonly held = new Map<number, MessageInfo>();
 
   constructor(
     readonly target: ResubmitRunTarget,
@@ -232,6 +243,7 @@ export class ResubmitRun {
     this.matches = messageFilter(options);
     this.samples.push({ t: this.startedAt, read: 0 });
     this.retrying = !!retryOf;
+    retryOf?.forEach(entry => entry.message && this.held.set(entry.sequenceNumber, entry.message));
     this.done = (retryOf ? this.retryList(retryOf) : this.scan())
       .catch(() => this.end('failed', 'The run stopped on an unexpected error.'));
   }
@@ -302,6 +314,7 @@ export class ResubmitRun {
       leftByFilter: p.leftByFilter,
       cycles: p.batch,
       byReason: this.byReason(),
+      resubmittedMessages: [...this.resubmittedMessages],
       failedMessages: this.failed.map(entry => ({ ...entry })),
       possibleDuplicateMessages: this.possibleDuplicates.map(entry => ({ ...entry }))
     };
@@ -332,7 +345,7 @@ export class ResubmitRun {
       const count = Math.min(this.options.batchSize, this.total - this.read);
       let answer: MessageInfo[] | null | typeof STOPPED;
       try {
-        answer = await this.call(this.broker.peek(this.cursor, count, !!this.options.text));
+        answer = await this.call(this.broker.peek(this.cursor, count, true));
       } catch (error) {
         return this.end('failed', messageCallFailure(error, 'The dead-letter peek failed'));
       }
@@ -362,6 +375,7 @@ export class ResubmitRun {
         this.totalsOf(reason).read++;
         if (this.matches(message)) {
           targets.set(message.sequenceNumber, reason);
+          this.held.set(message.sequenceNumber, message);
         } else {
           this.leftByFilter++;
         }
@@ -435,7 +449,7 @@ export class ResubmitRun {
         continue;
       }
       const reason = targets.get(seq)!;
-      const entry = { sequenceNumber: seq, deadLetterReason: reason, error: failure.error, batch: this.batch };
+      const entry = { sequenceNumber: seq, deadLetterReason: reason, error: failure.error, batch: this.batch, message: this.held.get(seq) };
       if (isPossibleDuplicate(failure)) {
         duplicatesNow.push(seq);
         this.possibleDuplicates.push(entry);
@@ -451,6 +465,11 @@ export class ResubmitRun {
       if (!failedNow.includes(sequenceNumber) && !duplicatesNow.includes(sequenceNumber) && !notFound.has(sequenceNumber)) {
         this.resubmitted++;
         this.totalsOf(reason).resubmitted++;
+        const message = this.held.get(sequenceNumber);
+        if (message) {
+          this.resubmittedMessages.push(message);
+        }
+        this.held.delete(sequenceNumber);
       }
     }
     this.publish();
@@ -523,7 +542,7 @@ export class ResubmitRun {
 
   private unknownOutcome(targets: Map<number, string>, error: string): void {
     for (const [sequenceNumber, reason] of targets) {
-      this.possibleDuplicates.push({ sequenceNumber, deadLetterReason: reason, error, batch: this.batch });
+      this.possibleDuplicates.push({ sequenceNumber, deadLetterReason: reason, error, batch: this.batch, message: this.held.get(sequenceNumber) });
       this.totalsOf(reason).possibleDuplicates++;
     }
   }
@@ -620,12 +639,20 @@ export class ResubmitRunService {
       this.switching = true;
       return this.stopAll('The connection is changing, so the run was stopped.');
     });
+    this.connections.onBeforeClose(connectionId => this.stopConnection(connectionId, 'The connection is closing, so the run was stopped.'));
     this.connections.connectionStatus$
       .pipe(skip(1))
-      .subscribe(() => {
+      .subscribe(status => {
         this.switching = false;
-        void this.stopAll('The connection changed, so the run was stopped.');
+        if (!status.othersKept) void this.stopAll('The connection changed, so the run was stopped.');
       });
+  }
+
+  /** Stops the active runs of one connection, or of no named one for null, and resolves once each has ended; the runs of the others go on. */
+  private stopConnection(connectionId: string | null, reason: string): Promise<void> {
+    const active = this.activeRuns().filter(run => (run.target.connectionId ?? null) === connectionId);
+    active.forEach(run => run.stop(reason));
+    return Promise.allSettled(active.map(run => run.done)).then(() => undefined);
   }
 
   /** Stops every active run and resolves once each has ended; a run from before never acts again. */
@@ -644,11 +671,12 @@ export class ResubmitRunService {
     if (this.switching) {
       return undefined;
     }
+    target = this.onItsConnection(target);
     const active = this.find(target);
     if (active?.isActive()) {
       return active;
     }
-    return this.keep(new ResubmitRun(target, options, this.connections.currentTarget ?? null, this.generation, this.brokerFor(target, options.newMessageIdOnDuplicateDetection), this.now, this.sleep));
+    return this.keep(new ResubmitRun(target, options, targetOfConnection(this.connections, target.connectionId) ?? null, this.generation, this.brokerFor(target, options.newMessageIdOnDuplicateDetection), this.now, this.sleep));
   }
 
   /** A finished run can be retried only under the connection it ran on. */
@@ -671,7 +699,7 @@ export class ResubmitRunService {
     }
     const failed = run.failed.map(entry => ({ ...entry }));
     const options = { ...run.options, newMessageIdOnDuplicateDetection: newMessageId };
-    return this.keep(new ResubmitRun(run.target, options, this.connections.currentTarget ?? null, this.generation, this.brokerFor(run.target, newMessageId), this.now, this.sleep, failed));
+    return this.keep(new ResubmitRun(run.target, options, targetOfConnection(this.connections, run.target.connectionId) ?? null, this.generation, this.brokerFor(run.target, newMessageId), this.now, this.sleep, failed));
   }
 
   /**
@@ -680,7 +708,7 @@ export class ResubmitRunService {
    * each peek; unsubscribing cancels the peek in flight.
    */
   countMatching(target: ResubmitRunTarget, filter: ResubmitRunFilter, cap = MATCH_COUNT_CAP): Observable<MatchCount> {
-    const broker = this.brokerFor(target);
+    const broker = this.brokerFor(this.onItsConnection(target));
     const matches = messageFilter(filter);
     const step = (state: MatchCount & { cursor: number }): Observable<MatchCount & { cursor: number }> =>
       broker.peek(state.cursor, Math.min(COUNT_PEEK, cap - state.read), !!filter.text).pipe(
@@ -706,7 +734,7 @@ export class ResubmitRunService {
   }
 
   find(target: ResubmitRunTarget): ResubmitRun | undefined {
-    return this.runs().get(keyOf(target));
+    return this.runs().get(keyOf(this.onItsConnection(target)));
   }
 
   /** Forgets a finished run; an active one is kept. */
@@ -715,7 +743,7 @@ export class ResubmitRunService {
       return;
     }
     const next = new Map(this.runs());
-    next.delete(keyOf(target));
+    next.delete(keyOf(this.onItsConnection(target)));
     this.runs.set(next);
   }
 
@@ -724,39 +752,46 @@ export class ResubmitRunService {
     return run;
   }
 
+  /** The target with its connection named: the one it carries, else the one active now. */
+  private onItsConnection(target: ResubmitRunTarget): ResubmitRunTarget {
+    return target.connectionId ? target : { ...target, connectionId: this.connections.currentConnectionId ?? null };
+  }
+
   private brokerFor(target: ResubmitRunTarget, newMessageId = false): RunBroker {
+    const queues = forConnection(this.queues, target.connectionId);
+    const topics = forConnection(this.topics, target.connectionId);
     const transfer = target.subQueue === 'transferdeadletter';
     const name = target.entityName;
     if (target.entityType === 'queue') {
       return {
-        count: () => this.queues.getQueue(name).pipe(
+        count: () => queues.getQueue(name).pipe(
           map(queue => ({
             count: (transfer ? queue.transferDeadLetterMessageCount : queue.deadLetterMessageCount) ?? 0,
             lockWaitMs: lockWait(queue.lockDuration)
           }))
         ),
         peek: (from, count, includeBody) => transfer
-          ? this.queues.peekTransferDeadLetterMessages(name, count, from, includeBody)
-          : this.queues.peekDeadLetterMessages(name, count, from, includeBody),
+          ? queues.peekTransferDeadLetterMessages(name, count, from, includeBody)
+          : queues.peekDeadLetterMessages(name, count, from, includeBody),
         resubmit: numbers => transfer
-          ? this.queues.resubmitTransferDeadLetterMessages(name, numbers, newMessageId)
-          : this.queues.resubmitDeadLetterMessages(name, numbers, newMessageId)
+          ? queues.resubmitTransferDeadLetterMessages(name, numbers, newMessageId, true)
+          : queues.resubmitDeadLetterMessages(name, numbers, newMessageId, true)
       };
     }
     const topic = target.topicName ?? '';
     return {
-      count: () => this.topics.getSubscription(topic, name).pipe(
+      count: () => topics.getSubscription(topic, name).pipe(
         map(subscription => ({
           count: (transfer ? subscription.transferDeadLetterMessageCount : subscription.deadLetterMessageCount) ?? 0,
           lockWaitMs: lockWait(subscription.lockDuration)
         }))
       ),
       peek: (from, count, includeBody) => transfer
-        ? this.topics.peekTransferDeadLetterMessages(topic, name, count, from, includeBody)
-        : this.topics.peekDeadLetterMessages(topic, name, count, from, includeBody),
+        ? topics.peekTransferDeadLetterMessages(topic, name, count, from, includeBody)
+        : topics.peekDeadLetterMessages(topic, name, count, from, includeBody),
       resubmit: numbers => transfer
-        ? this.topics.resubmitTransferDeadLetterMessages(topic, name, numbers, newMessageId)
-        : this.topics.resubmitDeadLetterMessages(topic, name, numbers, newMessageId)
+        ? topics.resubmitTransferDeadLetterMessages(topic, name, numbers, newMessageId, true)
+        : topics.resubmitDeadLetterMessages(topic, name, numbers, newMessageId, true)
     };
   }
 }

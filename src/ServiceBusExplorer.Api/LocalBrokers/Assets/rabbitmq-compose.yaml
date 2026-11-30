@@ -1,0 +1,14 @@
+# The local RabbitMQ of Messaging Explorer, written by the app to its data folder before each command.
+# An edited copy is overwritten. It listens on loopback only. The user and its password come from
+# definitions.json, which the app writes with a password it generated.
+name: messaging-explorer-local-rabbitmq
+
+services:
+  rabbitmq:
+    image: rabbitmq:4.3.7-management@sha256:8e913a7748f808be4ce117c3df11817935775bcd83934d4de92441a7e93e9899
+    volumes:
+      - ./definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./rabbitmq.conf:/etc/rabbitmq/conf.d/20-definitions.conf:ro
+    ports:
+      - "127.0.0.1:5682:5672"
+      - "127.0.0.1:15682:15672"

@@ -1,0 +1,143 @@
+:host {
+  display: block;
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  padding: 24px 0;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.group-head {
+  flex: 0 0 200px;
+
+  h2 {
+    margin: 0;
+    font: var(--mat-sys-title-large);
+  }
+}
+
+.group-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin: -8px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mat-sys-surface-container-high);
+  }
+}
+
+.chevron {
+  flex: none;
+  margin-left: auto;
+}
+
+.group-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 520px;
+  min-width: 0;
+}
+
+.note {
+  margin: 4px 0 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.row-body .note {
+  margin: 0;
+}
+
+.footer {
+  margin-top: 8px;
+}
+
+.setting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+  min-height: 48px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.row-label {
+  flex: 0 0 168px;
+  padding-top: 6px;
+  font: var(--mat-sys-title-small);
+}
+
+.row-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.inline-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--mat-sys-error);
+}
+
+.warning,
+.error-panel {
+  align-self: stretch;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 8px;
+
+  strong {
+    font-weight: 600;
+  }
+}
+
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--app-warning-container);
+  color: var(--app-on-warning-container);
+}
+
+.error-panel {
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  align-self: stretch;
+}
+
+// Remove is destructive: it sits at the far end of the row, away from Start, in the error colour.
+.apart {
+  margin-left: auto;
+  padding-left: 24px;
+}
+
+.danger {
+  color: var(--mat-sys-error);
+}

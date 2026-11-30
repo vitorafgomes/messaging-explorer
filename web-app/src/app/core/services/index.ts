@@ -1,4 +1,5 @@
 export * from './api.service';
+export * from './for-connection';
 export * from './connection.service';
 export * from './require-connection.guard';
 export * from './connection-group.service';
@@ -10,6 +11,7 @@ export * from './message-search.service';
 export * from './advanced-message-filter.service';
 export * from './tree-data-builder.service';
 export * from './dead-letter-notification.service';
+export * from './other-connections-alerts.service';
 export * from './theme.service';
 export * from './bulk-operations.service';
 export * from './message-export.service';
@@ -22,3 +24,4 @@ export * from './message-template.service';
 export * from './resubmit-run.service';
 export * from './definitions.service';
 export * from './azure-directory.service';
+export * from './hidden-connections.service';

@@ -2,7 +2,7 @@
 title: "Api"
 version: "2.0"
 date: 2026-11-12
-updated: 2026-11-14
+updated: 2026-11-24
 changes: "v2.0: a map of topic pages; the old version notes moved to history; a topic for the single-message actions and binary bodies"
 page_type: service
 status: active
@@ -52,6 +52,9 @@ Read the page your change touches, not all of them.
 | [[pages/services/api/mcp-administering-entities\|MCP server: administering entities]] | `create_`, `update_` and `delete_` of queues, topics, subscriptions and rules, the request kinds `createEntity`, `updateEntity` and `deleteEntity`, `supports.entities`, the shared bodies of the entity routes |
 | [[pages/services/api/mcp-app-settings\|MCP server: the settings of the app]] | `read_app_settings` and `change_app_setting`, the requests that wait for the app and `api/mcp/app-requests`, `api/mcp/app-settings`, `appSettingsAllowed`, `supports.appSettings` |
 | [[pages/services/api/mcp-asking-and-sending\|MCP server: asking and sending]] | the requests that wait for the user and `api/mcp/requests`, the levels `read` and `readAndSend`, the never-asked mark of a local broker, the production ask on reads, `send_message` and `send_messages` |
+| [[pages/services/api/local-brokers\|Local test brokers]] | `src/ServiceBusExplorer.Api/LocalBrokers/`, `LocalBrokersController` and the `api/local-brokers` routes, the `docker compose` command, `local-brokers.json`, the stop at shutdown |
+| [[pages/services/api/history-readings\|Monitoring history, readings]] | the count reading of each poll, `HistoryService.Hours`, the `api/history/hours` route |
+| [[pages/services/api/history\|Monitoring history]] | `src/ServiceBusExplorer.Api/History/`, `HistoryController` and the `api/history` routes, `history.db`, `history.json`, the hourly prune, what Clear all data deletes |
 | [[pages/services/api/monitoring\|Monitoring]] | MonitoringBackgroundService, its poll period and failures, MonitoringStore, or the monitoring routes |
 | [[pages/services/api/tests\|Tests]] | a test of the Api project, ApiFactory, or what has no test yet |
 | [[pages/services/api/known-gaps\|Hot spots and known gaps]] | a hot spot of the Api project or a gap recorded as it was found |

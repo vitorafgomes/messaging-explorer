@@ -24,8 +24,7 @@ import {
   ResubmitRunTarget,
   TopicService,
   formatDuration,
-  isPossibleDuplicate
-} from '../../core/services';
+  isPossibleDuplicate, injectFor, injectConnectionId } from '../../core/services';
 import { ProviderService } from '../../core/services/provider.service';
 import { BatchOperationResult } from '../../core/models';
 import { connectionContext } from '../entities/connection-context';
@@ -40,6 +39,8 @@ export interface ContinuousResubmitDialogData {
   deadLetterMessageCount?: number;
   /** Whether the queue, or the topic of the subscription, detects duplicates; absent when the opener does not know. */
   targetDetectsDuplicates?: boolean;
+  /** The open connection the entity belongs to; absent for the connection active as the dialog opens. */
+  connectionId?: string | null;
 }
 
 export interface ContinuousResubmitResult {
@@ -514,19 +515,22 @@ export class ContinuousResubmitDialogComponent implements OnDestroy {
   readonly context = connectionContext();
   data = inject<ContinuousResubmitDialogData>(MAT_DIALOG_DATA);
   private dialogRef = inject(MatDialogRef<ContinuousResubmitDialogComponent>);
-  private queueService = inject(QueueService);
-  private topicService = inject(TopicService);
+  private queueService = injectFor(QueueService);
+  private topicService = injectFor(TopicService);
   private runs = inject(ResubmitRunService);
   private exporter = inject(MessageExportService);
   private dialog = inject(MatDialog);
 
   /** The API's own answer says the dead-letter queue can be read from a sequence number. */
   readonly positional = inject(ProviderService).capabilities()?.supportsPeekFromSequenceNumber === true;
+  /** The connection this dialog was opened for; its run and the dialogs it opens stay on it. */
+  private readonly connectionId = injectConnectionId();
   readonly target: ResubmitRunTarget = {
     entityType: this.data.entityType,
     entityName: this.data.entityName,
     topicName: this.data.topicName,
-    subQueue: 'deadletter'
+    subQueue: 'deadletter',
+    connectionId: this.connectionId
   };
   readonly run = signal<ResubmitRun | undefined>(this.runs.find(this.target));
   readonly atLeastOnce = AT_LEAST_ONCE;
@@ -715,7 +719,8 @@ export class ContinuousResubmitDialogComponent implements OnDestroy {
       entityName: this.data.entityName,
       topicName: this.data.topicName,
       deadLetterMessageCount: this.data.deadLetterMessageCount,
-      initialTab: 1
+      initialTab: 1,
+      connectionId: this.connectionId
     };
     this.dialog.open(ViewMessagesDialogComponent, { width: '95vw', maxWidth: '1400px', height: '90vh', data });
   }
@@ -838,16 +843,17 @@ export class ContinuousResubmitDialogComponent implements OnDestroy {
     this.exporter.downloadFile(JSON.stringify(report, null, 2), `${this.reportName(report.startedAt)}.json`, 'application/json');
   }
 
-  /** Every message the run left behind, one line each, by sequence number. */
+  /** Every message the run resubmitted or left behind, one line each, by sequence number, with its message id and body. */
   saveReportCsv(run: ResubmitRun): void {
     const report = run.report();
-    const rows: LeftRow[] = [
-      ...report.failedMessages.map(entry => ({ ...entry, duplicate: false })),
-      ...report.possibleDuplicateMessages.map(entry => ({ ...entry, duplicate: true }))
+    const rows = [
+      ...report.resubmittedMessages.map(message => ({ sequenceNumber: message.sequenceNumber, reason: message.deadLetterReason, result: 'Resubmitted.', detail: '', message })),
+      ...report.failedMessages.map(entry => ({ sequenceNumber: entry.sequenceNumber, reason: entry.deadLetterReason, result: this.resultOf({ ...entry, duplicate: false }), detail: entry.error, message: entry.message })),
+      ...report.possibleDuplicateMessages.map(entry => ({ sequenceNumber: entry.sequenceNumber, reason: entry.deadLetterReason, result: this.resultOf({ ...entry, duplicate: true }), detail: entry.error, message: entry.message }))
     ].sort((a, b) => a.sequenceNumber - b.sequenceNumber);
     const lines = [
-      ['Sequence Number', 'Reason', 'Result', 'Detail'],
-      ...rows.map(row => [row.sequenceNumber, row.deadLetterReason, this.resultOf(row), row.error])
+      ['Sequence Number', 'Reason', 'Result', 'Detail', 'Message ID', 'Body'],
+      ...rows.map(row => [row.sequenceNumber, row.reason ?? '', row.result, row.detail, row.message?.messageId ?? '', row.message?.body ?? ''])
     ].map(cells => cells.map(csvCell).join(','));
     this.exporter.downloadFile(lines.join('\r\n'), `${this.reportName(report.startedAt)}.csv`, 'text/csv');
   }
@@ -971,8 +977,8 @@ export class ContinuousResubmitDialogComponent implements OnDestroy {
 
   private resubmitBatch(sequenceNumbers: number[]): Promise<BatchOperationResult> {
     const obs = this.data.entityType === 'queue'
-      ? this.queueService.resubmitDeadLetterMessages(this.data.entityName, sequenceNumbers, this.newMessageId())
-      : this.topicService.resubmitDeadLetterMessages(this.data.topicName!, this.data.entityName, sequenceNumbers, this.newMessageId());
+      ? this.queueService.resubmitDeadLetterMessages(this.data.entityName, sequenceNumbers, this.newMessageId(), true)
+      : this.topicService.resubmitDeadLetterMessages(this.data.topicName!, this.data.entityName, sequenceNumbers, this.newMessageId(), true);
     return firstValueFrom(obs);
   }
 }

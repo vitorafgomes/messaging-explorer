@@ -2,7 +2,7 @@
 title: "Electron Shell history"
 version: "1.2"
 date: 2026-11-13
-updated: 2026-11-23
+updated: 2026-11-26
 changes: "2026-11-16: the versions of a channel. v1.1: dated entries above the version notes"
 page_type: reference
 status: active
@@ -15,6 +15,10 @@ reliability: high
 # Electron Shell history
 
 What changed when in the project [[pages/services/electron-shell|Electron Shell]] describes, newest first.
+
+## 2026-11-26
+
+- The tray marks every open connection and follows the app ([[pages/roadmap/several-connections]]). Its items are checked from the API's list of open connections, read again when the page says that list changed; picking an open one makes it the active one, and picking a closed one connects it beside the others. Before, the tray marked one connection, only after a click in the tray itself, and a connection with no name was labelled with the start of its connection string.
 
 
 ## 2026-11-23

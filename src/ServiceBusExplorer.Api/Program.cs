@@ -6,6 +6,10 @@ using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using ServiceBusExplorer.Api.Connections;
+using ServiceBusExplorer.Api.Controllers;
+using ServiceBusExplorer.Api.History;
+using ServiceBusExplorer.Api.LocalBrokers;
 using ServiceBusExplorer.Api.Mcp;
 using ServiceBusExplorer.Api.Monitoring;
 using ServiceBusExplorer.Core.Providers;
@@ -49,7 +53,11 @@ var apiSecretBytes = Encoding.UTF8.GetBytes(apiSecret);
 // ─────────────────────────────────────────────────────────────
 // Services
 // ─────────────────────────────────────────────────────────────
-builder.Services.AddControllers()
+builder.Services.AddControllers(options =>
+    {
+        options.Filters.Add<ProviderLeaseFilter>();
+        options.Filters.Add<HistoryOperationFilter>();
+    })
     .AddJsonOptions(options =>
     {
         // Convert to camelCase for HTTP responses (frontend)
@@ -125,6 +133,7 @@ builder.Services.AddSingleton<IServiceBusService>(sp =>
 var recentLogs = new ServiceBusExplorer.Api.Logs.RecentLogStore();
 builder.Services.AddSingleton(recentLogs);
 builder.Logging.AddProvider(recentLogs);
+builder.Services.AddSingleton(ConnectionsController.Registry);
 builder.Services.AddSingleton<MonitoringStore>();
 
 // The MCP server: off until the user turns it on, behind a token of its own, asking the user before a send.
@@ -146,6 +155,23 @@ builder.Services.AddMcpServer()
     .WithTools<McpEntityTools>()
     .WithTools<McpAppSettingsTools>();
 builder.Services.AddHostedService<MonitoringBackgroundService>();
+
+// The Monitoring history: off until the user turns it on; pruned at start and once an hour.
+builder.Services.AddSingleton<IHistoryStore>(_ => new SqliteHistoryStore(dataPath));
+builder.Services.AddSingleton(sp => new HistoryService(
+    dataPath,
+    sp.GetRequiredService<IHistoryStore>(),
+    sp.GetRequiredService<ILogger<HistoryService>>()));
+builder.Services.AddHostedService<HistoryCleanupService>();
+
+// The local test brokers in Docker: nothing runs until the user adds one.
+builder.Services.AddSingleton<ILocalBrokerCommandRunner, DockerComposeRunner>();
+builder.Services.AddSingleton(sp => new LocalBrokerService(
+    dataPath,
+    sp.GetRequiredService<ILocalBrokerCommandRunner>(),
+    sp.GetRequiredService<IConnectionManager>(),
+    sp.GetRequiredService<IConnectionGroupManager>(),
+    sp.GetRequiredService<ILogger<LocalBrokerService>>()));
 
 // ─────────────────────────────────────────────────────────────
 // Metrics service (Azure Monitor)
@@ -191,6 +217,10 @@ else
 }
 
 var app = builder.Build();
+
+// Quitting stops the local brokers this process knows run, within ten seconds; nothing runs when none does.
+app.Lifetime.ApplicationStopping.Register(() => app.Services.GetRequiredService<LocalBrokerService>().StopOnShutdown());
+app.Lifetime.ApplicationStopping.Register(() => ConnectionsController.Registry.CloseAllAsync().Wait(TimeSpan.FromSeconds(5)));
 
 if (app.Environment.IsDevelopment())
 {

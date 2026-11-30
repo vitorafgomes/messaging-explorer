@@ -1,3 +1,4 @@
+using ServiceBusExplorer.Api.Connections;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using ServiceBusExplorer.Core.Abstractions;
@@ -20,7 +21,7 @@ public class TopicsController : ControllerBase
     /// Gets the current messaging provider from ConnectionsController.
     /// Returns null if no provider is connected.
     /// </summary>
-    private static IMessagingProvider? GetProvider() => ConnectionsController.GetCurrentProvider();
+    private IMessagingProvider? GetProvider() => RequestConnection.Of(HttpContext, ConnectionsController.Registry).Provider;
 
     /// <summary>
     /// Returns a BadRequest response indicating no provider is connected.

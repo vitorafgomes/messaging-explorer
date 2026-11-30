@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { EntitiesTreeComponent } from './entities-tree.component';
+import { ConnectionBlocksComponent } from './connection-blocks.component';
 import { EntityDetailsComponent } from './entity-details.component';
 
 @Component({
@@ -8,13 +8,13 @@ import { EntityDetailsComponent } from './entity-details.component';
   standalone: true,
   imports: [
     CommonModule,
-    EntitiesTreeComponent,
+    ConnectionBlocksComponent,
     EntityDetailsComponent
   ],
   template: `
     <div class="entities-container">
       <div class="entities-sidenav">
-        <app-entities-tree></app-entities-tree>
+        <app-connection-blocks />
       </div>
       <div class="entities-content">
         <app-entity-details></app-entity-details>

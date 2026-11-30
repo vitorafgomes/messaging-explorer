@@ -1,0 +1,41 @@
+@if (!absent()) {
+  <div class="setting-row" data-testid="history">
+    <span class="row-label" id="history-label">Monitoring history</span>
+    <div class="row-body">
+      @if (loadError()) {
+        <p class="inline-error" role="alert">{{ loadError() }} <button mat-button type="button" (click)="load()">Retry</button></p>
+      } @else if (state(); as state) {
+        <mat-checkbox [checked]="state.enabled" [disabled]="sending()" (change)="setEnabled($event.checked); $event.source.checked = state.enabled">Keep a history on this computer</mat-checkbox>
+        <span class="muted">Off unless you turn it on. With it off, the totals and charts of Monitoring cover only the current session and nothing more is written to disk.</span>
+      }
+      @if (error()) {
+        <p class="inline-error" role="alert">{{ error() }}</p>
+      }
+    </div>
+  </div>
+  @if (!loadError() && state()?.enabled && state(); as state) {
+    <div class="history-block" data-testid="history-block">
+      <div class="setting-row">
+        <span class="row-label" id="history-keep-label">Keep it for</span>
+        <div class="row-body">
+          <mat-button-toggle-group aria-labelledby="history-keep-label" [value]="state.keepDays" [disabled]="sending()" (change)="keep($event.value); $event.source.buttonToggleGroup.value = state.keepDays">
+            @for (period of periods; track period.days) {
+              <mat-button-toggle [value]="period.days">{{ period.label }}</mat-button-toggle>
+            }
+          </mat-button-toggle-group>
+          <span class="muted">Anything older is deleted when the app starts and once an hour while it runs.</span>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span class="row-label">History file</span>
+        <div class="row-body">
+          <span class="mono">{{ state.file }}</span>
+          <span class="muted" data-testid="history-holds">{{ holds() }}</span>
+          <span><strong>Stored:</strong> the name of the connection and of each queue, topic and subscription; counts with their time; each operation this app ran, with how many and what was left behind.</span>
+          <span><strong>Never stored:</strong> the body or the properties of a message, a connection string, a password or a key.</span>
+        </div>
+        <button mat-stroked-button type="button" class="danger-button" [disabled]="sending()" (click)="deleteNow()">Delete history now</button>
+      </div>
+    </div>
+  }
+}

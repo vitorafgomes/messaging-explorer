@@ -49,7 +49,7 @@ Everything goes to `console.*` of the main process; there is no log file. Findin
 
 - The secret is never logged by main.js: it appears only in the child env (`web-app/electron/main.js#API_SECRET: API_SECRET`) and the tray header (`web-app/electron/main.js#headers: { 'X-Api-Key': API_SECRET }`). The API does not print it either; it only compares it (`src/ServiceBusExplorer.Api/Program.cs#FileWorkspaceManager`).
 - Child stdout and stderr are echoed verbatim as `[API]` and `[API ERROR]` (`web-app/electron/main.js`, `web-app/electron/main.js#apiProcess.stdout.on('data', (data) => {`, `web-app/electron/main.js#apiProcess.stderr.on('data', (data) => {`), so anything the API logs, including connection data if the API ever logs it, would reach the console. That is an API-side question, see [[pages/services/api]].
-- Connection ids are logged on tray selection (`web-app/electron/main.js#console.log('Active connection changed to:', connectionId);`). No connection string is passed to any `console` call in main.js or preload.js.
+- Since 2026-11-26 no connection id is logged on tray selection, and a tray label is the connection's name or "Unnamed connection", never a part of its connection string (`web-app/electron/shell-helpers.js#trayConnectionItem`). No connection string is passed to any `console` call in main.js or preload.js.
 - The health probe logs nothing and sends no secret. Log strings in main.js carry no emoji markers since 2026-11-12.
 
 ## Where each rule is kept

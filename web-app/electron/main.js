@@ -4,7 +4,7 @@ const { spawn } = require('child_process');
 const { autoUpdater } = require('electron-updater');
 const crypto = require('crypto');
 const Store = require('electron-store');
-const { describeApiExit, failedInstallNotice, dataFilePath, showDataFile, openDevTools, acceptActiveRuns, quitDecision, isSafeExternalUrl, normalizeUpdateChannel, applyUpdateChannel, waitForHealth, stopProcess, applicationMenuTemplate, mainWindowOptions, shellShortcut, selfUpdateBlocker, readPackageType, packageKind, configureAutoUpdate, readUpdateVersions, installUpdateVersion, backupDataFile, saveExportFile, createShellLog, captureConsole, downloadAgreedUpdate, followFoundVersion } = require('./shell-helpers');
+const { describeApiExit, failedInstallNotice, dataFilePath, showDataFile, openDevTools, acceptActiveRuns, quitDecision, isSafeExternalUrl, normalizeUpdateChannel, applyUpdateChannel, waitForHealth, stopProcess, applicationMenuTemplate, mainWindowOptions, shellShortcut, selfUpdateBlocker, readPackageType, packageKind, configureAutoUpdate, readUpdateVersions, installUpdateVersion, backupDataFile, saveExportFile, createShellLog, captureConsole, downloadAgreedUpdate, followFoundVersion, openConnectionIds, trayConnectionItem } = require('./shell-helpers');
 
 // Generate a per-session API secret for Electron <-> .NET API authentication
 const API_SECRET = crypto.randomBytes(32).toString('hex');
@@ -316,30 +316,24 @@ function getUngroupedConnections(connections) {
   return connections.filter(c => !c.clientId && !c.environmentId);
 }
 
-// Get active connection from renderer
-let activeConnectionId = null;
+// The ids of the connections open now, read each time the tray menu is built
+let openIds = new Set();
 
 // Build connection menu item
 function buildConnectionMenuItem(connection) {
-  return {
-    label: connection.name || connection.connectionString?.substring(0, 40) + '...',
-    type: 'radio',
-    checked: connection.id === activeConnectionId,
-    click: () => {
-      activeConnectionId = connection.id;
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        showAndFocusWindow();
-        mainWindow.webContents.send('change-connection', connection.id);
-        // Navigate to entities view after connection change
-        setTimeout(() => {
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('navigate', '/entities');
-          }
-        }, 100);
-      }
-      updateTrayMenu(); // Refresh menu to update checkmarks
+  return trayConnectionItem(connection, openIds, (connectionId) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      showAndFocusWindow();
+      mainWindow.webContents.send('change-connection', connectionId);
+      // Navigate to entities view after connection change
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('navigate', '/entities');
+        }
+      }, 100);
     }
-  };
+    updateTrayMenu();
+  });
 }
 
 // Build hierarchical connection menu
@@ -348,6 +342,7 @@ async function updateTrayMenu() {
 
   const connections = await fetchConnections();
   const groups = await fetchConnectionGroups();
+  openIds = openConnectionIds(await fetchFromAPI('connections/open'));
 
   let connectionSubmenu = [];
 
@@ -1004,13 +999,6 @@ function scheduleUpdateChecks() {
 }
 
 app.whenReady().then(scheduleUpdateChecks);
-
-// Handle active connection updates from renderer
-ipcMain.on('set-active-connection', (event, connectionId) => {
-  console.log('Active connection changed to:', connectionId);
-  activeConnectionId = connectionId;
-  updateTrayMenu();
-});
 
 // Handle connection list updates
 ipcMain.on('connections-updated', () => {

@@ -104,6 +104,9 @@ public class RabbitMQProviderCapabilities : IProviderCapabilities
     public bool SupportsMessageCounts => true;
 
     /// <inheritdoc />
+    public bool SupportsProcessedCounts => true;
+
+    /// <inheritdoc />
     public bool SupportsDefinitions => false;
 
     /// <inheritdoc />

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { BehaviorSubject, Subject } from 'rxjs';
+import { BehaviorSubject, Subject, of } from 'rxjs';
 import { EntitySelectionService } from './entity-selection.service';
 import { ConnectionService } from './connection.service';
 import { QueueService } from './queue.service';
@@ -37,6 +37,57 @@ describe('EntitySelectionService', () => {
       ]
     });
     service = TestBed.inject(EntitySelectionService);
+  });
+
+  describe('a selection belongs to the connection it was made on', () => {
+    it('carries the connection active as it is selected, reads the entity from it, and keeps it when another becomes active', () => {
+      const connections = TestBed.inject(ConnectionService) as unknown as { currentConnectionId: string | null };
+      const queues = TestBed.inject(QueueService) as unknown as Record<string, unknown>;
+      const read: string[] = [];
+      queues['on'] = (id: string) => ({ getQueue: (name: string) => { read.push(`${id}:${name}`); return of({ name } as QueueInfo); } });
+      connections.currentConnectionId = 'c1';
+
+      service.select(queueNode('orders'));
+      connections.currentConnectionId = 'c2';
+      service.refreshCurrentSelection();
+
+      expect(read, 'the first read and the refresh').toStrictEqual(['c1:orders', 'c1:orders']);
+      expect(service.currentSelection?.connectionId).toBe('c1');
+      expect(pending.size, 'nothing was read from the active connection').toBe(0);
+    });
+
+    it('a node that names its connection is read from that one, whatever is active', () => {
+      const connections = TestBed.inject(ConnectionService) as unknown as { currentConnectionId: string | null };
+      const queues = TestBed.inject(QueueService) as unknown as Record<string, unknown>;
+      const read: string[] = [];
+      queues['on'] = (id: string) => ({ getQueue: (name: string) => { read.push(`${id}:${name}`); return of({ name } as QueueInfo); } });
+      connections.currentConnectionId = 'c1';
+
+      service.select({ ...queueNode('orders'), connectionId: 'c7' });
+      service.refreshCurrentSelection();
+
+      expect(read).toStrictEqual(['c7:orders', 'c7:orders']);
+      expect(service.currentSelection?.connectionId).toBe('c7');
+    });
+
+    it('an alert for a queue selects that queue on the connection the alert names', () => {
+      const queues = TestBed.inject(QueueService) as unknown as Record<string, unknown>;
+      const read: string[] = [];
+      queues['on'] = (id: string) => ({ getQueue: (name: string) => { read.push(`${id}:${name}`); return of({ name } as QueueInfo); } });
+
+      service.navigateToQueue('orders', 'c7');
+
+      expect(read).toStrictEqual(['c7:orders']);
+      expect([service.currentSelection?.node.type, service.currentSelection?.node.name, service.currentSelection?.connectionId]).toStrictEqual(['queue', 'orders', 'c7']);
+    });
+
+    it('with nothing connected the selection names no connection and is read as before', () => {
+      service.select(queueNode('orders'));
+      respond('orders');
+
+      expect(service.currentSelection?.connectionId ?? null).toBeNull();
+      expect(service.currentSelection?.entity).toStrictEqual({ name: 'orders' });
+    });
   });
 
   const respond = (name: string) => {

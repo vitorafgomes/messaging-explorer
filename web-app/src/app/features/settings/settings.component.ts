@@ -16,6 +16,8 @@ import { BugReportService } from '../../shared/bug-report.service';
 import { AppUpdateService, RELEASES_URL, REPOSITORY_URL, UpdateChannel, UpdateVersion } from './app-update.service';
 import { ClearAllDataDialogComponent, ClearAllDataResult } from './clear-all-data-dialog.component';
 import { SettingsMcpComponent } from './settings-mcp.component';
+import { SettingsLocalBrokersComponent } from './settings-local-brokers.component';
+import { SettingsHistoryComponent } from './settings-history.component';
 
 const BLOCKER_REASONS = {
   'macos-unsigned': { platform: 'macOS', reason: 'the build is not signed, and macOS installs an update only into a signed app.' },
@@ -23,7 +25,22 @@ const BLOCKER_REASONS = {
   'linux-package': { platform: 'Linux, installed package', reason: 'only the AppImage and the .deb replace themselves; another package, such as an .rpm, is updated by installing the new one.' },
 } as const;
 
-/** The settings of the app: appearance, updates, data, the MCP server, developer mode and tools, and About. */
+/** The groups that open and close on their name, in the order they are drawn; Appearance and About are always open. */
+const GROUPS = ['updates', 'data', 'mcp', 'brokers', 'developer'] as const;
+type Group = typeof GROUPS[number];
+const OPEN_GROUPS_KEY = 'settings-open-groups';
+
+/** The groups left open on this computer; none when nothing was kept or it cannot be read. */
+function readOpenGroups(): Group[] {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) ?? '[]');
+    return Array.isArray(kept) ? GROUPS.filter(group => kept.includes(group)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The settings of the app: appearance, updates, data, the MCP server, the local test brokers, developer mode and tools, and About. */
 @Component({
   selector: 'app-settings',
   standalone: true,
@@ -39,6 +56,8 @@ const BLOCKER_REASONS = {
     MatFormFieldModule,
     MatSelectModule,
     SettingsMcpComponent,
+    SettingsLocalBrokersComponent,
+    SettingsHistoryComponent,
   ],
   templateUrl: './settings.component.html',
   styleUrl: './settings.component.scss',
@@ -58,6 +77,8 @@ export class SettingsComponent {
   /** Whether the desktop app can open its developer tools. */
   readonly canOpenDevTools = typeof this.shell?.openDevTools === 'function';
   readonly dataFile = signal('');
+  /** The groups open now; each starts closed until the user opens it, and stays open at the next launch. */
+  readonly openGroups = signal<Group[]>(readOpenGroups());
   readonly showFileError = signal('');
 
   readonly releasesUrl = RELEASES_URL;
@@ -94,6 +115,25 @@ export class SettingsComponent {
   readonly notesAll = signal(false);
   readonly noteLines = computed(() => (this.pickedVersion()?.notes ?? '').trim().split('\n'));
   readonly notesShown = computed(() => (this.notesAll() ? this.noteLines() : this.noteLines().slice(0, this.notesShort)).join('\n'));
+
+  /** The states of an update the user must not miss: Updates shows them although it was left closed. */
+  private readonly updateToTell = computed(() => ['available', 'downloading', 'downloaded', 'error'].includes(this.updates.status()));
+
+  /** A group shows when the user opened it; Updates also while an update has something to tell. */
+  isOpen(group: Group): boolean {
+    return this.openGroups().includes(group) || (group === 'updates' && this.updateToTell());
+  }
+
+  /** Opens or closes a group and keeps the open ones on this computer; a storage that refuses only loses the memory of it. */
+  setOpen(group: Group, open: boolean): void {
+    const next = GROUPS.filter(g => g === group ? open : this.openGroups().includes(g));
+    this.openGroups.set(next);
+    try {
+      localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(next));
+    } catch {
+      return;
+    }
+  }
 
   pickVersion(version: string): void {
     this.notesOpen.set(true);

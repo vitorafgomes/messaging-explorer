@@ -82,7 +82,7 @@ describe('ResubmitRunService', () => {
       providers: [
         { provide: QueueService, useValue: queue },
         { provide: TopicService, useValue: topic },
-        { provide: ConnectionService, useValue: { connectionStatus$: status.asObservable(), get currentTarget() { return status.value.namespace; }, onBeforeSwitch: vi.fn() } }
+        { provide: ConnectionService, useValue: { connectionStatus$: status.asObservable(), get currentTarget() { return status.value.namespace; }, onBeforeSwitch: vi.fn(), onBeforeClose: vi.fn(), open: () => [] } }
       ]
     });
     service = TestBed.inject(ResubmitRunService);
@@ -92,6 +92,35 @@ describe('ResubmitRunService', () => {
 
   const resubmitted = () => queue.resubmitDeadLetterMessages.mock.calls.map(call => call[1]);
   const peekedFrom = () => queue.peekDeadLetterMessages.mock.calls.map(call => call[2]);
+
+  describe('a run belongs to the connection it started on', () => {
+    it('every read and every resubmit of a run goes to the connection active as it started, also after another becomes active', async () => {
+      const bound = { ...queue, getQueue: vi.fn().mockReturnValue(of({ name: 'orders', deadLetterMessageCount: 2 })), peekDeadLetterMessages: vi.fn().mockReturnValueOnce(of(range(1, 2))).mockReturnValue(of([])), resubmitDeadLetterMessages: vi.fn((_: string, numbers: number[]) => of(ok(numbers.length))) };
+      const named = vi.fn(() => bound);
+      (queue as Record<string, unknown>)['on'] = named;
+      const connections = TestBed.inject(ConnectionService) as unknown as { currentConnectionId: string | null };
+      connections.currentConnectionId = 'c1';
+
+      const run = service.start(ORDERS, { batchSize: 3, stopAtFirstFailure: false })!;
+      connections.currentConnectionId = 'c2';
+      await run.done;
+
+      expect(named.mock.calls).toStrictEqual([['c1']]);
+      expect(run.target.connectionId).toBe('c1');
+      expect(bound.resubmitDeadLetterMessages).toHaveBeenCalledTimes(1);
+      expect(queue.resubmitDeadLetterMessages).not.toHaveBeenCalled();
+      expect(queue.peekDeadLetterMessages).not.toHaveBeenCalled();
+    });
+
+    it('runs on a queue of the same name of two connections are two runs', () => {
+      const first = service.start({ ...ORDERS, connectionId: 'c1' }, { batchSize: 3, stopAtFirstFailure: false })!;
+      const second = service.start({ ...ORDERS, connectionId: 'c2' }, { batchSize: 3, stopAtFirstFailure: false })!;
+
+      expect(second).not.toBe(first);
+      expect(service.find({ ...ORDERS, connectionId: 'c1' })).toBe(first);
+      expect(service.find({ ...ORDERS, connectionId: 'c2' })).toBe(second);
+    });
+  });
 
   describe('a target that detects duplicates', () => {
     it('a run started with "Send with a new message ID" asks for it on every batch, and a retry of a refused run can ask for it', async () => {
@@ -104,6 +133,7 @@ describe('ResubmitRunService', () => {
       await optedIn.done;
 
       expect(queue.resubmitDeadLetterMessages.mock.calls.map(call => call[2]), 'every batch of an opted-in run carries the new message id flag').toEqual([true, true]);
+      expect(queue.resubmitDeadLetterMessages.mock.calls.map(call => call[3]), 'every batch says the automatic run asked for it').toEqual([true, true]);
     });
 
     it('a run without the option never asks for new ids, and Retry after a duplicate refusal sends the failed ones with it', async () => {
@@ -132,7 +162,7 @@ describe('ResubmitRunService', () => {
 
       expect(peekedFrom()).toEqual([0, 4, 6]);
       expect(resubmitted()).toEqual([[1, 2, 3], [4, 5]]);
-      expect(run.failed).toEqual([{ sequenceNumber: 2, deadLetterReason: 'MaxDeliveryCountExceeded', error: REFUSED, batch: 1 }]);
+      expect(run.failed).toEqual([{ sequenceNumber: 2, deadLetterReason: 'MaxDeliveryCountExceeded', error: REFUSED, batch: 1, message: msg(2) }]);
       expect(run.progress()).toMatchObject({ status: 'completed', read: 5, matched: 5, resubmitted: 4, failed: 1, possibleDuplicates: 0 });
     });
 
@@ -341,8 +371,8 @@ describe('ResubmitRunService', () => {
       const run = service.start({ entityType: 'subscription', topicName: 'sales', entityName: 'eu', subQueue: 'deadletter' }, { batchSize: 5, stopAtFirstFailure: false })!;
       await run.done;
 
-      expect(topic.peekDeadLetterMessages.mock.calls[0]).toEqual(['sales', 'eu', 2, 0, false]);
-      expect(topic.resubmitDeadLetterMessages.mock.calls[0]).toEqual(['sales', 'eu', [1, 2], false]);
+      expect(topic.peekDeadLetterMessages.mock.calls[0]).toEqual(['sales', 'eu', 2, 0, true]);
+      expect(topic.resubmitDeadLetterMessages.mock.calls[0]).toEqual(['sales', 'eu', [1, 2], false, true]);
       expect(run.progress()).toMatchObject({ status: 'completed', resubmitted: 2 });
     });
   });
@@ -437,7 +467,7 @@ describe('ResubmitRunService', () => {
       return run;
     }
 
-    it('the report holds the totals, the counts per reason and the failed and possible-duplicate sequence numbers, never a message body', async () => {
+    it('the report holds the totals, the counts per reason and every message whole, body included: the resubmitted ones, the failed and the possible duplicates', async () => {
       const run = await runWithOneFailedAndOneDuplicate();
 
       const report = run.report();
@@ -450,9 +480,31 @@ describe('ResubmitRunService', () => {
         { reason: 'MaxDeliveryCountExceeded', read: 2, resubmitted: 1, failed: 0, possibleDuplicates: 1 },
         { reason: 'TTLExpiredException', read: 1, resubmitted: 0, failed: 1, possibleDuplicates: 0 }
       ]);
-      expect(report.failedMessages).toEqual([{ sequenceNumber: 2, deadLetterReason: 'TTLExpiredException', error: REFUSED, batch: 1 }]);
-      expect(report.possibleDuplicateMessages.map(entry => entry.sequenceNumber)).toEqual([3]);
-      expect(JSON.stringify(report)).not.toContain('sample-1');
+      expect(report.resubmittedMessages, 'every message that was resubmitted, as it was read').toEqual([msg(1)]);
+      expect(report.failedMessages).toEqual([
+        { sequenceNumber: 2, deadLetterReason: 'TTLExpiredException', error: REFUSED, batch: 1, message: msg(2, { deadLetterReason: 'TTLExpiredException' }) }
+      ]);
+      expect(report.possibleDuplicateMessages.map(entry => entry.message), 'a possible duplicate may have been sent, so its message is kept too').toEqual([msg(3)]);
+    });
+
+    it('a message resubmitted by "Retry the N failed" is in the report of the retry, whole, though the retry reads nothing', async () => {
+      const first = await runWithOneFailedAndOneDuplicate();
+
+      const retry = service.retry(first);
+      await retry.done;
+
+      expect(retry.report().resubmittedMessages).toEqual([msg(2, { deadLetterReason: 'TTLExpiredException' })]);
+    });
+
+    it('a resubmit call that fails keeps the messages of its batch with the possible duplicates, and lists none as resubmitted', async () => {
+      queue.peekDeadLetterMessages.mockReturnValueOnce(of([msg(1), msg(2)])).mockReturnValue(of([]));
+      queue.resubmitDeadLetterMessages.mockReturnValueOnce(throwError(() => new Error('gone')));
+
+      const run = service.start(ORDERS, { batchSize: 2, stopAtFirstFailure: false })!;
+      await run.done;
+
+      expect(run.report().resubmittedMessages).toEqual([]);
+      expect(run.report().possibleDuplicateMessages.map(entry => entry.message)).toEqual([msg(1), msg(2)]);
     });
 
     it('"Retry the N failed" starts a run on exactly the failed sequence numbers, possible duplicates excluded', async () => {
@@ -553,7 +605,7 @@ describe('ResubmitRunService', () => {
     });
   });
 
-  describe('a connect or disconnect stops every run before the API switches its broker', () => {
+  describe('a disconnect stops the runs it must before the API closes a broker, and a connect stops none', () => {
     let api: { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> };
     let order: string[];
     let connections: ConnectionService;
@@ -575,31 +627,109 @@ describe('ResubmitRunService', () => {
       queue.peekDeadLetterMessages.mockImplementation(() => { order.push('peek'); return of(range(1, 2)); });
     });
 
-    it('a connect that fails after the server switched leaves no run able to send another request', async () => {
+    it('a connect to another connection leaves a running run going, since the connections already open stay open', async () => {
       let aborted = false;
       queue.resubmitDeadLetterMessages.mockImplementation(() => {
         order.push('resubmit');
         return new Observable<BatchOperationResult>(() => () => { aborted = true; });
       });
-      const connectAnswer = new Subject<never>();
-      api.post.mockImplementation((url: string) => { order.push(url); return connectAnswer; });
-      const run = service.start(ORDERS, { batchSize: 2, stopAtFirstFailure: false })!;
+      api.post.mockImplementation((url: string) => { order.push(url); return of({ connected: true, namespace: 'other.example.net', connectionId: 'other' }); });
+      const run = service.start({ ...ORDERS, connectionId: 'c-1' }, { batchSize: 2, stopAtFirstFailure: false })!;
       await flush();
+
+      connections.connect('other').subscribe();
+      await flush();
+
+      expect(aborted, 'the request in flight was not cancelled').toBe(false);
+      expect(order).toEqual(['peek', 'resubmit', 'connections/other/connect?keepOthers=true']);
+      expect(run.progress().status).toBe('running');
+      expect(service.activeRuns()).toEqual([run]);
+      run.stop('test end');
+    });
+
+    it('a connect that fails closes nothing, so a running run goes on and a finished one can still be retried', async () => {
+      queue.peekDeadLetterMessages.mockImplementationOnce(() => of(range(1, 2))).mockImplementation(() => of([]));
+      queue.resubmitDeadLetterMessages.mockReturnValueOnce(of(result(1, [[2, REFUSED]])));
+      api.post.mockReturnValue(throwError(() => ({ status: 500 })));
+      const run = service.start(ORDERS, { batchSize: 2, stopAtFirstFailure: false })!;
+      await run.done;
 
       let failed = false;
       connections.connect('other').subscribe({ error: () => (failed = true) });
-      expect(aborted).toBe(true);
-      await flush();
-      connectAnswer.error({ status: 500 });
-      run.resume();
       await flush();
 
       expect(failed).toBe(true);
-      expect(order).toEqual(['peek', 'resubmit', 'connections/other/connect']);
-      expect(run.progress().status).toBe('stopped');
-      expect(run.possibleDuplicates.map(entry => entry.sequenceNumber)).toEqual([1, 2]);
-      expect(service.canRetry(run)).toBe(false);
-      expect(service.activeRuns()).toEqual([]);
+      expect(service.canRetry(run)).toBe(true);
+    });
+
+    it('closing one connection stops the runs of that connection only, before its disconnect is posted', async () => {
+      const answer = new Subject<BatchOperationResult>();
+      queue.resubmitDeadLetterMessages.mockImplementation(() => { order.push('resubmit'); return answer; });
+      const mine = service.start({ ...ORDERS, connectionId: 'c-1' }, { batchSize: 2, stopAtFirstFailure: false })!;
+      const other = service.start({ ...ORDERS, connectionId: 'c-2' }, { batchSize: 2, stopAtFirstFailure: false })!;
+      await flush();
+      api.post.mockImplementation((url: string) => { order.push(`${url} while its run is ${mine.progress().status}`); return of({ connected: true }); });
+
+      connections.disconnectOne('c-1').subscribe();
+      await flush();
+
+      expect(order.at(-1)).toBe('connections/c-1/disconnect while its run is stopped');
+      expect(mine.progress()).toMatchObject({ status: 'stopped', message: expect.stringContaining('The connection is closing') });
+      expect(other.progress().status, 'the run of the other connection goes on').toBe('running');
+      other.stop('test end');
+    });
+
+    it('closing the active connection while another stays open stops its runs only: the run of the other goes on and can still be retried later', async () => {
+      const open = [{ connectionId: 'c-1', target: 'a.example.net' }, { connectionId: 'c-2', target: 'b.example.net' }];
+      api.get.mockImplementation((path: string) => path === 'connections/open' ? of({ connections: open }) : of({ connected: true, namespace: 'b.example.net', connectionId: 'c-2' }));
+      api.post.mockReturnValue(of({ connected: true, namespace: 'a.example.net', connectionId: 'c-1' }));
+      connections.connect('c-1').subscribe();
+      await flush();
+      const answer = new Subject<BatchOperationResult>();
+      queue.resubmitDeadLetterMessages.mockImplementation(() => answer);
+      const mine = service.start({ ...ORDERS, connectionId: 'c-1' }, { batchSize: 2, stopAtFirstFailure: false })!;
+      const other = service.start({ ...ORDERS, connectionId: 'c-2' }, { batchSize: 2, stopAtFirstFailure: false })!;
+      await flush();
+      api.post.mockImplementation((url: string) => { order.push(`${url} while its run is ${mine.progress().status}`); return of({ connected: true, connectionId: 'c-2' }); });
+
+      connections.disconnectOne('c-1').subscribe();
+      await flush();
+
+      expect(order.at(-1)).toBe('connections/disconnect while its run is stopped');
+      expect(mine.progress()).toMatchObject({ status: 'stopped', message: expect.stringContaining('The connection is closing') });
+      expect(other.progress().status, 'the run of the connection that stays open goes on').toBe('running');
+      other.stop('test end');
+    });
+
+    it('a run started on a connection with no stored id is stopped before another connection becomes the active one, so it never acts on that one', async () => {
+      const answer = new Subject<BatchOperationResult>();
+      queue.resubmitDeadLetterMessages.mockImplementation(() => answer);
+      const run = service.start(ORDERS, { batchSize: 2, stopAtFirstFailure: false })!;
+      await flush();
+      expect(run.target.connectionId, 'no stored connection is known as it starts').toBeNull();
+      api.post.mockImplementation((url: string) => { order.push(`${url} while the run is ${run.progress().status}`); return of({ connected: true, namespace: 'other.example.net', connectionId: 'other' }); });
+
+      connections.connect('other').subscribe();
+      await flush();
+
+      expect(order.at(-1)).toBe('connections/other/connect?keepOthers=true while the run is stopped');
+      expect(run.progress()).toMatchObject({ status: 'stopped', message: expect.stringContaining('The connection is closing') });
+    });
+
+    it('a run started on an open connection that is not the active one is labelled with the broker of its own connection', async () => {
+      api.get.mockImplementation((path: string) => path === 'connections/open' ? of({ connections: [{ connectionId: 'c-1', target: 'a.example.net' }, { connectionId: 'c-2', target: 'b.example.net' }] }) : of({ connected: true, namespace: 'a.example.net', connectionId: 'c-1' }));
+      api.post.mockReturnValue(of({ connected: true, namespace: 'a.example.net', connectionId: 'c-1' }));
+      connections.connect('c-1').subscribe();
+      await flush();
+      queue.resubmitDeadLetterMessages.mockImplementation(() => new Subject<BatchOperationResult>());
+
+      const other = service.start({ ...ORDERS, connectionId: 'c-2' }, { batchSize: 2, stopAtFirstFailure: false })!;
+      const mine = service.start({ ...ORDERS, entityName: 'billing', connectionId: 'c-1' }, { batchSize: 2, stopAtFirstFailure: false })!;
+
+      expect(other.connection).toBe('b.example.net');
+      expect(mine.connection).toBe('a.example.net');
+      other.stop('test end');
+      mine.stop('test end');
     });
 
     it('the connect request is posted only once the request in flight of every run has ended', async () => {
@@ -616,28 +746,11 @@ describe('ResubmitRunService', () => {
       expect(order).toEqual(['peek', 'resubmit', 'connections/disconnect while the run is stopped']);
       expect(run.progress()).toMatchObject({ status: 'stopped', message: expect.stringContaining('The connection is changing') });
     });
-    it('the failed messages of a finished run are not retried after a connect that failed once the server had switched', async () => {
-      queue.peekDeadLetterMessages.mockImplementationOnce(() => of(range(1, 2))).mockImplementation(() => of([]));
-      queue.resubmitDeadLetterMessages.mockReturnValueOnce(of(result(1, [[2, REFUSED]])));
-      api.post.mockReturnValue(throwError(() => ({ status: 500 })));
-      const run = service.start(ORDERS, { batchSize: 2, stopAtFirstFailure: false })!;
-      await run.done;
-
-      connections.connect('other').subscribe({ error: () => undefined });
-      await flush();
-      queue.resubmitDeadLetterMessages.mockClear();
-      service.retry(run);
-      await flush();
-
-      expect(run.failed.map(entry => entry.sequenceNumber)).toEqual([2]);
-      expect(service.canRetry(run)).toBe(false);
-      expect(queue.resubmitDeadLetterMessages).not.toHaveBeenCalled();
-    });
-    it('after a connect that failed no run starts until the status read again from the API has arrived', async () => {
+    it('after a disconnect that failed no run starts until the status read again from the API has arrived', async () => {
       api.post.mockReturnValue(throwError(() => ({ status: 500 })));
       const refreshed = new Subject<{ connected: boolean; namespace: string }>();
       api.get.mockReturnValue(refreshed);
-      connections.connect('other').subscribe({ error: () => undefined });
+      connections.disconnect().subscribe({ error: () => undefined });
       await flush();
 
       const refused = service.start(ORDERS, { batchSize: 2, stopAtFirstFailure: false });
@@ -665,7 +778,7 @@ describe('ResubmitRunService', () => {
       await flush();
 
       expect(run.progress()).toMatchObject({ status: 'failed', message: 'The run stopped on an unexpected error.' });
-      expect(order).toEqual(['peek', 'connections/other/connect']);
+      expect(order).toEqual(['peek', 'connections/other/connect?keepOthers=true']);
     });
   });
 
@@ -789,7 +902,7 @@ describe('ResubmitRunService', () => {
       expect(peekedFrom()).toEqual([0, 8]);
     });
 
-    it('without a text filter the peek asks for no bodies; with one it asks for them and matches the text as written, ignoring case', async () => {
+    it('the run always reads the bodies, with a text filter or without, so the report can hold them; the text is matched as written, ignoring case', async () => {
       queue.peekDeadLetterMessages.mockReturnValueOnce(of([msg(1), msg(2, { body: 'price (USD) is 1.5' }), msg(3, { body: 'price (usd) is 105' })])).mockReturnValue(of([]));
       const withText = service.start(ORDERS, { batchSize: 3, stopAtFirstFailure: false, text: '(usd) IS 1.5' })!;
       await withText.done;
@@ -798,7 +911,7 @@ describe('ResubmitRunService', () => {
       const withoutText = service.start(ORDERS, { batchSize: 3, stopAtFirstFailure: false, reason: 'MaxDeliveryCountExceeded' })!;
       await withoutText.done;
 
-      expect(queue.peekDeadLetterMessages.mock.calls.map(call => call[3])).toEqual([true, true, false]);
+      expect(queue.peekDeadLetterMessages.mock.calls.map(call => call[3])).toEqual([true, true, true]);
       expect(resubmitted()).toEqual([[2]]);
     });
   });
@@ -902,7 +1015,7 @@ describe('ResubmitRunService', () => {
       answer.complete();
       await run.done;
 
-      expect(run.failed, 'a message left behind names the batch it was read in').toEqual([{ sequenceNumber: 2, deadLetterReason: 'MaxDeliveryCountExceeded', error: REFUSED, batch: 1 }]);
+      expect(run.failed, 'a message left behind names the batch it was read in').toEqual([{ sequenceNumber: 2, deadLetterReason: 'MaxDeliveryCountExceeded', error: REFUSED, batch: 1, message: msg(2) }]);
       expect(run.report().cycles, 'the report counts the cycles the run took').toBe(2);
     });
   });

@@ -1,0 +1,74 @@
+@if (!absent()) {
+  <section class="group" aria-label="Local test brokers">
+    <div class="group-head">
+      <h2><button type="button" class="group-name" [attr.aria-expanded]="open()" (click)="open.set(!open())">Local test brokers<svg class="chevron" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" [style.transform]="open() ? null : 'rotate(-90deg)'"><path d="M6 9l6 6 6-6"></path></svg></button></h2>
+      <p class="note">A broker to try the app with, added to Docker when you ask. Nothing is installed on this computer.</p>
+    </div>
+
+    @if (open()) {
+    <div class="group-body">
+      @if (loadError()) {
+        <div class="inline-error" role="alert">
+          {{ loadError() }}
+          <button mat-stroked-button type="button" (click)="load()"><mat-icon aria-hidden="true">refresh</mat-icon>Retry</button>
+        </div>
+      } @else if (state(); as s) {
+        @if (s.docker !== 'notAsked') {
+          <div class="setting-row top">
+            <span class="row-label">Docker</span>
+            <div class="row-body">
+              @if (s.docker === 'available') {
+                <span class="docker-line">Docker is running on this computer.</span>
+              } @else {
+                <span class="docker-line">Docker was not found on this computer, or it is not running.</span>
+                <p class="warning">
+                  <span><strong>These brokers run only in Docker.</strong> Install Docker and start it, then press Add again: this app installs nothing itself and runs no broker outside a container.</span>
+                </p>
+                <a mat-stroked-button class="install-docker" [href]="installDockerUrl" target="_blank" rel="noopener noreferrer">Install Docker</a>
+                <span class="note">Opens Docker's own install page for this system in your browser.</span>
+              }
+            </div>
+          </div>
+        }
+
+        @for (row of rows(); track row.broker.id) {
+          <div class="setting-row top">
+            <span class="row-label">{{ row.name }}</span>
+            <div class="row-body">
+              <span class="status" role="status">{{ row.status }}</span>
+              <span class="note what">{{ row.what }}</span>
+              @if (row.askLicense) {
+                <mat-checkbox [checked]="accepted()" (change)="accepted.set($event.checked)">I accept the license of the Azure Service Bus emulator and of the database it runs on</mat-checkbox>
+                <span class="note license">The license is Microsoft's and it is yours to accept: this app never accepts it for you. <a [href]="licenseUrl" target="_blank" rel="noopener noreferrer">Read the license</a></span>
+              }
+              @if (row.failed) {
+                <p class="error-panel" role="alert"><strong>It did not start.</strong> {{ row.broker.message }}</p>
+              }
+              @if (errors()[row.broker.id]) {
+                <p class="inline-error op-error" role="alert">{{ errors()[row.broker.id] }}</p>
+              }
+              <div class="actions">
+                @if (row.canAdd) {
+                  <button mat-flat-button type="button" [attr.aria-label]="'Add a local ' + row.name + ' to Docker'" [disabled]="row.addLocked || sending()[row.broker.id]" (click)="add(row)">{{ row.failed ? 'Try again' : 'Add' }}</button>
+                }
+                @if (row.canStart) {
+                  <button mat-flat-button type="button" [attr.aria-label]="'Start the local ' + row.name" [disabled]="sending()[row.broker.id]" (click)="start(row)">{{ row.failed ? 'Try again' : 'Start' }}</button>
+                  <span class="apart">
+                    <button mat-stroked-button type="button" class="danger" [attr.aria-label]="'Remove the local ' + row.name + ' and its data'" [disabled]="sending()[row.broker.id]" (click)="remove(row)">Remove</button>
+                  </span>
+                }
+                @if (row.running) {
+                  <button mat-stroked-button type="button" [attr.aria-label]="'Stop the local ' + row.name" [disabled]="sending()[row.broker.id]" (click)="stop(row)">Stop</button>
+                  <a mat-stroked-button routerLink="/connections">Open in Connections</a>
+                }
+              </div>
+            </div>
+          </div>
+        }
+
+        <p class="note footer">Add downloads the images and creates the containers, stopped, and adds the connection: about 2 GB for the Service Bus emulator, about 200 MB for RabbitMQ. A broker runs only after Start, one without the other, and nothing starts with the app. Both listen on this computer only. A broker stops when you press Stop or quit the app. Remove deletes its containers and its data; the connection and the downloaded images stay.</p>
+      }
+    </div>
+    }
+  </section>
+}

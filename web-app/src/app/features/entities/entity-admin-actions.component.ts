@@ -7,6 +7,7 @@ import { EntityKind, EntityStatus, QueueInfo, SubscriptionInfo, TopicInfo } from
 import { ProviderService } from '../../core/services/provider.service';
 import { EntityFormDialogComponent, EntityFormDialogData } from './entity-form-dialog.component';
 import { EntityStatusDialogComponent, EntityStatusDialogData, STATUS_TEXT } from './entity-status-dialog.component';
+import { injectSelectionData } from '../../core/services';
 
 /**
  * One administration action of an entity panel: with `part="status"` its status as a chip that opens
@@ -46,6 +47,7 @@ import { EntityStatusDialogComponent, EntityStatusDialogData, STATUS_TEXT } from
 })
 export class EntityAdminActionsComponent {
   private readonly dialog = inject(MatDialog);
+  private readonly onConnection = injectSelectionData();
   private readonly providerService = inject(ProviderService);
 
   readonly kind = input.required<EntityKind>();
@@ -62,7 +64,7 @@ export class EntityAdminActionsComponent {
   readonly tone = computed(() => this.active() ? 'success' : this.entity()?.status === 'Disabled' ? 'stopped' : 'partial');
 
   edit(entity: QueueInfo | TopicInfo | SubscriptionInfo): void {
-    const data: EntityFormDialogData = { mode: 'edit', kind: this.kind(), entity, topicName: (entity as SubscriptionInfo).topicName };
+    const data: EntityFormDialogData = { mode: 'edit', kind: this.kind(), entity, topicName: (entity as SubscriptionInfo).topicName, ...this.onConnection() };
     this.dialog.open(EntityFormDialogComponent, { data, width: '720px', maxWidth: '95vw' });
   }
 
@@ -71,7 +73,8 @@ export class EntityAdminActionsComponent {
       kind: this.kind(),
       entityName: entity.name,
       topicName: (entity as SubscriptionInfo).topicName,
-      status: entity.status
+      status: entity.status,
+      ...this.onConnection()
     };
     this.dialog.open(EntityStatusDialogComponent, { data, width: '560px', maxWidth: '95vw' });
   }

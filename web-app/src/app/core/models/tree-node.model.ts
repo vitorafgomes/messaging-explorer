@@ -10,6 +10,8 @@ export interface TreeNode {
   children?: TreeNode[];
   data?: QueueNodeData | TopicNodeData | SubscriptionNodeData;
   parent?: TreeNode;
+  /** The open connection the node belongs to; absent for the active one. */
+  connectionId?: string | null;
 }
 
 export interface QueueNodeData {

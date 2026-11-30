@@ -2,8 +2,8 @@
 title: "Api: Public contract and startup"
 version: "1.0"
 date: 2026-11-13
-updated: 2026-11-13
-changes: "v1.0: split out of the Api service page"
+updated: 2026-11-23
+changes: "2026-11-23: the local brokers in DI and the shutdown hook. v1.0: split out of the Api service page"
 page_type: service
 status: active
 description: "Read when a change touches the route prefixes, the X-Api-Key header, the JSON options, or Program.cs: ports, the secret, CORS, host filtering, the Kestrel binding, DI, the middleware pipeline."
@@ -42,7 +42,9 @@ Everything is in `src/ServiceBusExplorer.Api/Program.cs`, top-level statements, 
 - **Host filtering** (`:80-83`): `AllowedHosts = ["localhost", "127.0.0.1"]` set in code.
 - **Kestrel** (`:86-89`): `ListenLocalhost(apiPort)` only when `ASPNETCORE_URLS` is empty. When it is set the code binds nothing itself and the URLs win. Electron always sets it to `http://localhost:{apiPort}` (`web-app/electron/main.js`, `:848`), so under Electron the in-code loopback binding is not the one in effect; the bind address is whatever the shell passes.
 - **Data path** (`:92-101`): `SERVICEBUS_DATA_PATH`, else `%APPDATA%/ServiceBusExplorer` equivalent; created if missing.
-- **DI** (all singletons): `IConnectionManager` = `FileWorkspaceManager` (`:103`), `IConnectionGroupManager` = the same instance cast (`:107`), `IProviderFactory` (`:110`), `IServiceBusService` (`:117`, a legacy Azure-only service, see Known gaps), `MonitoringStore` (`:123`), hosted `MonitoringBackgroundService` (`:124`), `IMemoryCache` (`:139`).
+- **DI** (all singletons): `IConnectionManager` = `FileWorkspaceManager` (`:103`), `IConnectionGroupManager` = the same instance cast (`:107`), `IProviderFactory` (`:110`), `IServiceBusService` (`:117`, a legacy Azure-only service, see Known gaps), `MonitoringStore` (`:123`), hosted `MonitoringBackgroundService` (`:124`), `IMemoryCache` (`:139`); `ILocalBrokerCommandRunner` = `DockerComposeRunner` and `LocalBrokerService` with the data path (`src/ServiceBusExplorer.Api/Program.cs#DockerComposeRunner`), which runs no command at start-up ([[pages/services/api/local-brokers]]).
+- **Shutdown hook**: right after `Build`, `ApplicationStopping` calls `LocalBrokerService.StopOnShutdown` (`src/ServiceBusExplorer.Api/Program.cs#ApplicationStopping`), which stops the local brokers this process knows run, within ten seconds, and runs nothing when none does. A second hook closes every open provider of the registry, waiting five seconds at most (`src/ServiceBusExplorer.Api/Connections/ProviderRegistry.cs#CloseAllAsync`).
+- **Global action filters**, in this order: `src/ServiceBusExplorer.Api/Connections/ProviderLeaseFilter.cs#ProviderLeaseFilter`, which resolves the provider a request names, or the active one, and holds it while the action runs ([[pages/services/api/controllers]]), then `src/ServiceBusExplorer.Api/History/HistoryOperationFilter.cs#HistoryOperationFilter`.
 - **Metrics** (`:133-164`): `AzureMonitorOptions.IsConfigured` needs `SubscriptionId`, `ResourceGroup` and `Namespace` all non-blank (`src/ServiceBusExplorer.Core/Services/AzureMonitorOptions.cs#IsConfigured`). If true, `AzureMonitorMetricsService` with `credential: null` (`:146-157`); otherwise `UnconfiguredMetricsService` (`:163`), which throws an `InvalidOperationException` whose text contains "not properly configured" (`src/ServiceBusExplorer.Core/Services/UnconfiguredMetricsService.cs#UnconfiguredMetricsService`) and the controller turns into 503.
 - **Pipeline** (`:175-221`): the exception handler (`:175`), host filtering, CORS, `MapGet("/health")`, the key middleware, authorization, `MapControllers`. No HTTPS redirection (`:218-219`).
 

@@ -14,7 +14,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatCheckboxModule } from '@angular/material/checkbox';
-import { QueueService, TopicService, ConnectionService, MessageSearchService, AdvancedMessageFilterService, BulkOperationsService, MessageExportService, EntityCountsService, isPossibleDuplicate } from '../../core/services';
+import { QueueService, TopicService, ConnectionService, MessageSearchService, AdvancedMessageFilterService, BulkOperationsService, MessageExportService, EntityCountsService, isPossibleDuplicate, injectFor, injectConnectionId, targetOfConnection } from '../../core/services';
 import { isDuplicateRefusal, NEW_MESSAGE_ID_OPTION } from '../../core/services/bulk-operations.service';
 import { MessageInfo, AdvancedFilterState, FilterLogic, SubQueue, BatchOperationResult, DeferredAction, DeferredBatchRequest, ActiveAction, SUB_QUEUE_LABEL } from '../../core/models';
 import { hexView, HexView } from '../../shared/message-body';
@@ -49,6 +49,8 @@ export interface ViewMessagesDialogData {
   initialStateFilter?: 'Scheduled';
   /** Whether the queue, or the topic of the subscription, detects duplicates; absent when the opener does not know. */
   targetDetectsDuplicates?: boolean;
+  /** The open connection the entity belongs to; absent for the connection active as the dialog opens. */
+  connectionId?: string | null;
 }
 
 /** The sub-queue each tab lists, by tab index. */
@@ -771,13 +773,15 @@ export class ViewMessagesDialogComponent implements OnInit {
   /** The active connection and its environment, for the line under the title. */
   readonly context = connectionContext();
   data = inject<ViewMessagesDialogData>(MAT_DIALOG_DATA);
+  /** The connection this dialog was opened for; the dialogs it opens stay on it. */
+  private readonly connectionId = injectConnectionId();
   private dialogRef = inject(MatDialogRef<ViewMessagesDialogComponent>);
   private dialog = inject(MatDialog);
-  private queueService = inject(QueueService);
-  private topicService = inject(TopicService);
+  private queueService = injectFor(QueueService);
+  private topicService = injectFor(TopicService);
   private connectionService = inject(ConnectionService);
   /** The host the messages are read from, as the loading line names it. */
-  readonly target = this.connectionService.currentTarget ?? 'the connection';
+  readonly target = targetOfConnection(this.connectionService, this.connectionId) ?? 'the connection';
   private messageSearchService = inject(MessageSearchService);
   private advancedFilterService = inject(AdvancedMessageFilterService);
   private snackBar = inject(MatSnackBar);
@@ -983,7 +987,8 @@ export class ViewMessagesDialogComponent implements OnInit {
       entityName: this.data.entityName,
       topicName: this.data.topicName,
       deadLetterMessageCount: this.data.deadLetterMessageCount,
-      targetDetectsDuplicates: this.data.targetDetectsDuplicates
+      targetDetectsDuplicates: this.data.targetDetectsDuplicates,
+      connectionId: this.connectionId
     };
     this.dialog.open(ContinuousResubmitDialogComponent, { width: '720px', maxWidth: '95vw', data })
       .afterClosed().pipe(takeUntilDestroyed(this.destroyRef))
@@ -1012,7 +1017,8 @@ export class ViewMessagesDialogComponent implements OnInit {
       kind: this.data.entityType,
       entityName: this.data.entityName,
       topicName: this.data.topicName,
-      status: ''
+      status: '',
+      connectionId: this.connectionId
     };
     this.dialog.open(EntityStatusDialogComponent, { data, width: '560px', maxWidth: '95vw' })
       .afterClosed().pipe(takeUntilDestroyed(this.destroyRef))
@@ -1054,7 +1060,7 @@ export class ViewMessagesDialogComponent implements OnInit {
     const entityName = this.data.entityType === 'subscription' ? this.data.topicName! : this.data.entityName;
     this.dialog.open(SendMessageDialogComponent, {
       width: '1100px', maxWidth: '95vw',
-      data: { entityType, entityName, topicName: this.data.topicName } as SendMessageDialogData
+      data: { entityType, entityName, topicName: this.data.topicName, connectionId: this.connectionId } as SendMessageDialogData
     }).afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(sent => {
       if (sent) this.loadActiveMessages();
     });
@@ -1576,6 +1582,7 @@ export class ViewMessagesDialogComponent implements OnInit {
     const dialogRef = this.dialog.open(SendMessageDialogComponent, {
       width: '1100px', maxWidth: '95vw',
       data: {
+        connectionId: this.connectionId,
         entityType,
         entityName,
         topicName: this.data.topicName,
@@ -2593,6 +2600,7 @@ export class ViewMessagesDialogComponent implements OnInit {
     // Open move dialog
     const dialogRef = this.dialog.open<MoveMessagesDialogComponent, MoveMessagesDialogData, MoveMessagesDialogResult>(MoveMessagesDialogComponent, {
       data: {
+        connectionId: this.connectionId,
         currentQueueName: this.data.entityName,
         messageCount: selectedCount,
         isDeadLetter: isDeadLetter

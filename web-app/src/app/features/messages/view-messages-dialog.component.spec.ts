@@ -61,7 +61,7 @@ describe('ViewMessagesDialogComponent', () => {
         { provide: MatDialog, useValue: dialog },
         { provide: QueueService, useValue: queueService },
         { provide: TopicService, useValue: {} },
-        { provide: ConnectionService, useValue: { isConnected: true } },
+        { provide: ConnectionService, useValue: { isConnected: true, open: () => [] } },
         { provide: MatSnackBar, useValue: snackBar },
         { provide: ProviderService, useValue: { capabilities: signal(capabilities) } }
       ]
@@ -117,6 +117,38 @@ describe('ViewMessagesDialogComponent', () => {
   });
 
   afterEach(() => vi.useRealTimers());
+
+  describe('a dialog opened for one connection keeps acting on that connection', () => {
+    it('every read and every operation goes to the connection the dialog was opened for, and nothing goes to the active one', () => {
+      const bound = { ...queueService, peekMessages: vi.fn().mockReturnValue(of(messages(3))), peekDeadLetterMessages: vi.fn().mockReturnValue(of([])), deleteMessages: vi.fn().mockReturnValue(new Subject<BatchOperationResult>()) };
+      const named = vi.fn(() => bound);
+      (queueService as Record<string, unknown>)['on'] = named;
+      const component = create({ connectionId: 'c1' }, messages(3));
+
+      component.toggleAllActive(true);
+      component.onBulkAction({ action: 'delete' });
+      confirmations[0].closed.next(true);
+
+      expect(named).toHaveBeenCalledWith('c1');
+      expect(bound.peekMessages).toHaveBeenCalled();
+      expect(bound.deleteMessages).toHaveBeenCalledTimes(1);
+      expect(queueService['peekMessages']).not.toHaveBeenCalled();
+      expect(queueService['deleteMessages']).not.toHaveBeenCalled();
+    });
+
+    it('a dialog opened with no connection acts on the active one, as it always did', () => {
+      const named = vi.fn();
+      (queueService as Record<string, unknown>)['on'] = named;
+      const component = create({}, messages(2));
+
+      component.toggleAllActive(true);
+      component.onBulkAction({ action: 'delete' });
+      confirmations[0].closed.next(true);
+
+      expect(named).not.toHaveBeenCalled();
+      expect(queueService['deleteMessages']).toHaveBeenCalledTimes(1);
+    });
+  });
 
   describe('selecting the loaded page, or the hits of a search, never deletes the whole entity', () => {
     it('20 loaded of 50,000, select all, delete: the request has all=false and the 20 sequence numbers', () => {
@@ -1546,6 +1578,22 @@ describe('ViewMessagesDialogComponent: transfer dead-letter queue, message state
         'The broker did not return the messages of this entity (GeneralError). No message is shown because none was read, and nothing on the broker was changed.');
     });
 
+    it('a dialog opened on an open connection that is not the active one says it loads from the broker of its own connection', () => {
+      lists({});
+      for (const name of ['peekMessages', 'peekDeadLetterMessages', 'peekTransferDeadLetterMessages']) queue[name].mockReturnValue(new Subject());
+      providers({ initialTab: 0, connectionId: 'c-dev' }, withTransfer);
+      const connections = TestBed.inject(ConnectionService) as unknown as Record<string, unknown>;
+      connections['currentConnectionId'] = 'c-prod';
+      const open = [{ connectionId: 'c-prod', target: 'contoso-prod.servicebus.windows.net' }, { connectionId: 'c-dev', target: 'contoso-dev.servicebus.windows.net' }];
+      connections['open'] = () => open;
+      connections['getOpenConnections'] = () => of(open);
+      connections['getConnections'] = () => of([]);
+      const fixture = TestBed.createComponent(ViewMessagesDialogComponent);
+      fixture.detectChanges();
+
+      expect(text((fixture.nativeElement as HTMLElement).querySelector('.list-state[role="status"]'))).toBe('Loading the active messages of orders from contoso-dev.servicebus.windows.net');
+    });
+
     it('as Messages.dc.html draws it: while a tab loads it says "Loading the {noun} messages of {entity} from {connection}"', () => {
       const loading = (initialTab: number) => {
         TestBed.resetTestingModule();
@@ -1598,7 +1646,7 @@ describe('ViewMessagesDialogComponent: transfer dead-letter queue, message state
 
       const status = lastOpened(EntityStatusDialogComponent);
       expect(status?.data, 'Change status opens for this queue, its status as read not known here')
-        .toEqual({ kind: 'queue', entityName: 'orders', topicName: undefined, status: '' });
+        .toEqual({ kind: 'queue', entityName: 'orders', topicName: undefined, status: '', connectionId: null });
       status!.closed.next(undefined);
       expect(queue['peekMessages'], 'a cancelled Change status reads nothing').toHaveBeenCalledTimes(1);
       buttons[0].click();
@@ -1632,7 +1680,7 @@ describe('ViewMessagesDialogComponent: transfer dead-letter queue, message state
       auto.click();
 
       const run = lastOpened(ContinuousResubmitDialogComponent);
-      expect(run?.data, 'the same data the entity panel passes').toEqual({ entityType: 'queue', entityName: 'orders', topicName: undefined, deadLetterMessageCount: 7 });
+      expect(run?.data, 'the data the entity panel passes, and the connection of this dialog').toEqual({ entityType: 'queue', entityName: 'orders', topicName: undefined, deadLetterMessageCount: 7, connectionId: null });
       run!.closed.next({ totalProcessed: 7, totalSuccess: 7, totalFailure: 0, stopped: false, completed: true });
       expect(queue['peekDeadLetterMessages'], 'the dead-letter tab is read again after the run').toHaveBeenCalledTimes(reads + 1);
     });

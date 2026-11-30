@@ -193,6 +193,248 @@ public class MonitoringBackgroundServiceTests
     }
 
     [Fact]
+    public async Task The_snapshot_of_a_broker_that_counts_what_was_processed_carries_the_acknowledged_deliveries_of_every_queue_and_their_rate_per_minute()
+    {
+        var (provider, fake) = FakeBroker.Create((name, _) => name switch
+        {
+            nameof(IMessagingProvider.GetQueuesAsync) => Task.FromResult<IEnumerable<IQueueEntity>>(
+            [
+                new ServiceBusExplorer.Core.Providers.RabbitMQ.Models.RabbitMQQueueInfo { Name = "orders", AcknowledgedMessageCount = 48_000, AcknowledgedPerSecond = 0.5 },
+                new ServiceBusExplorer.Core.Providers.RabbitMQ.Models.RabbitMQQueueInfo { Name = "billing", AcknowledgedMessageCount = 310, AcknowledgedPerSecond = 0.25 },
+                new ServiceBusExplorer.Core.Providers.RabbitMQ.Models.RabbitMQQueueInfo { Name = "idle" },
+            ]),
+            nameof(IMessagingProvider.GetTopicsAsync) => Topics(),
+            _ => null
+        });
+        fake.Capabilities = RabbitMQProviderCapabilities.Instance;
+        var store = new MonitoringStore();
+        var service = Service(store, () => provider);
+
+        service.StartCycle(CancellationToken.None);
+        await service.Cycle;
+
+        var processed = store.GetLatest()!.Processed;
+        Assert.NotNull(processed);
+        Assert.Equal((48_310L, 45.0), (processed.Acknowledged, processed.PerMinute));
+    }
+
+    [Theory]
+    [InlineData(true, 48_310L)]
+    [InlineData(false, null)]
+    public async Task Each_poll_that_stored_a_snapshot_records_one_reading_of_the_totals_and_a_poll_that_failed_records_none(bool countsProcessed, long? acknowledged)
+    {
+        var fail = false;
+        var (provider, fake) = FakeBroker.Create((name, _) => name switch
+        {
+            nameof(IMessagingProvider.GetQueuesAsync) when fail => throw new InvalidOperationException("broker down"),
+            nameof(IMessagingProvider.GetQueuesAsync) => Task.FromResult<IEnumerable<IQueueEntity>>(
+            [
+                new ServiceBusExplorer.Core.Providers.RabbitMQ.Models.RabbitMQQueueInfo { Name = "orders", ActiveMessageCount = 7, DeadLetterMessageCount = 2, AcknowledgedMessageCount = 48_000 },
+                new ServiceBusExplorer.Core.Providers.RabbitMQ.Models.RabbitMQQueueInfo { Name = "billing", ActiveMessageCount = 1, AcknowledgedMessageCount = 310 },
+            ]),
+            nameof(IMessagingProvider.GetTopicsAsync) => Topics("events"),
+            nameof(IMessagingProvider.GetSubscriptionsAsync) => Subscriptions(new SubscriptionInfo { Name = "audit", ActiveMessageCount = 4, DeadLetterMessageCount = 5 }),
+            _ => null
+        });
+        if (countsProcessed) fake.Capabilities = RabbitMQProviderCapabilities.Instance;
+        var history = new FakeHistoryStore();
+        var recorder = new ServiceBusExplorer.Api.History.HistoryService(Directory.CreateTempSubdirectory("sbx-history-").FullName, history, NullLogger<ServiceBusExplorer.Api.History.HistoryService>.Instance);
+        recorder.Change(true, 7);
+        var store = new MonitoringStore();
+        var service = new MonitoringBackgroundService(store, NullLogger.Instance, Config(null), () => provider, history: recorder);
+
+        service.StartCycle(CancellationToken.None);
+        await service.Cycle;
+        fail = true;
+        service.StartCycle(CancellationToken.None);
+        await service.Cycle;
+
+        var reading = Assert.Single(history.Readings);
+        Assert.Equal((12L, 7L, (long?)null), (reading.Active, reading.DeadLetter, reading.Acknowledged));
+        Assert.Equal(acknowledged, store.GetLatest()!.Processed?.Acknowledged);
+        Assert.Equal(store.GetLatest()!.Timestamp, reading.At);
+    }
+
+    [Fact]
+    public async Task The_second_poll_records_what_each_queue_acknowledged_since_the_first_and_a_new_connection_starts_again_with_no_number()
+    {
+        var counts = new Dictionary<string, long> { ["orders"] = 48_000, ["billing"] = 310 };
+        Func<string, object?[], object?> answer = (name, _) => name switch
+        {
+            nameof(IMessagingProvider.GetQueuesAsync) => Task.FromResult<IEnumerable<IQueueEntity>>(
+                [.. counts.Select(c => new ServiceBusExplorer.Core.Providers.RabbitMQ.Models.RabbitMQQueueInfo { Name = c.Key, AcknowledgedMessageCount = c.Value })]),
+            nameof(IMessagingProvider.GetTopicsAsync) => Topics(),
+            _ => null
+        };
+        var (first, firstFake) = FakeBroker.Create(answer);
+        var (second, secondFake) = FakeBroker.Create(answer);
+        firstFake.Capabilities = secondFake.Capabilities = RabbitMQProviderCapabilities.Instance;
+        var current = first;
+        var history = new FakeHistoryStore();
+        var recorder = new ServiceBusExplorer.Api.History.HistoryService(Directory.CreateTempSubdirectory("sbx-history-").FullName, history, NullLogger<ServiceBusExplorer.Api.History.HistoryService>.Instance);
+        recorder.Change(true, 7);
+        var service = new MonitoringBackgroundService(new MonitoringStore(), NullLogger.Instance, Config(null), () => current, history: recorder);
+
+        async Task PollAsync()
+        {
+            service.StartCycle(CancellationToken.None);
+            await service.Cycle;
+        }
+
+        await PollAsync();
+        counts["orders"] = 48_025;
+        counts["billing"] = 4;
+        counts["new"] = 900;
+        await PollAsync();
+        current = second;
+        await PollAsync();
+
+        Assert.Equal([null, 29L, null], history.Readings.Select(r => r.Acknowledged));
+    }
+
+    private static IMessagingProvider Broker(string queue, long active, Func<bool>? fail = null, Func<Task>? hold = null) =>
+        FakeBroker.Create((name, _) => name switch
+        {
+            nameof(IMessagingProvider.GetQueuesAsync) when fail?.Invoke() == true => throw new InvalidOperationException("broker down"),
+            nameof(IMessagingProvider.GetQueuesAsync) => hold is null ? Queues(new QueueInfo { Name = queue, ActiveMessageCount = active }) : Held(hold, queue, active),
+            nameof(IMessagingProvider.GetTopicsAsync) => Topics(),
+            _ => null
+        }).Item1;
+
+    private static async Task<IEnumerable<IQueueEntity>> Held(Func<Task> hold, string queue, long active)
+    {
+        await hold();
+        return [new QueueInfo { Name = queue, ActiveMessageCount = active }];
+    }
+
+    private static (MonitoringBackgroundService Service, MonitoringStore Store, FakeHistoryStore History, List<(string? ConnectionId, IMessagingProvider Provider)> Open) Polls(params (string Id, IMessagingProvider Provider)[] open)
+    {
+        var history = new FakeHistoryStore();
+        var recorder = new ServiceBusExplorer.Api.History.HistoryService(Directory.CreateTempSubdirectory("sbx-history-").FullName, history, NullLogger<ServiceBusExplorer.Api.History.HistoryService>.Instance);
+        recorder.Change(true, 7);
+        var store = new MonitoringStore();
+        var list = open.Select(o => ((string?)o.Id, o.Provider)).ToList();
+        return (new MonitoringBackgroundService(store, NullLogger.Instance, Config(null), () => [.. list], history: recorder), store, history, list);
+    }
+
+    [Fact]
+    public async Task Every_open_broker_is_polled_into_its_own_snapshots_and_its_own_readings()
+    {
+        var (a, b) = (Broker("orders-a", 3), Broker("orders-b", 5));
+        var (service, store, history, _) = Polls(("a", a), ("b", b));
+
+        Assert.True(service.StartCycle(CancellationToken.None));
+        await service.Cycle;
+
+        Assert.Equal(["orders-a"], store.GetLatest(a)!.Queues.Select(q => q.Name));
+        Assert.Equal(["orders-b"], store.GetLatest(b)!.Queues.Select(q => q.Name));
+        Assert.Equal([("a", 3L), ("b", 5L)], history.Readings.Select(r => (r.Connection, r.Active)).OrderBy(r => r.Connection));
+        Assert.Null(store.GetLatest(Broker("other", 1)));
+    }
+
+    [Fact]
+    public async Task A_broker_whose_poll_fails_records_its_own_failure_and_the_other_has_a_fresh_snapshot_and_none()
+    {
+        var (a, b) = (Broker("orders-a", 3, fail: () => true), Broker("orders-b", 5));
+        var (service, store, _, _) = Polls(("a", a), ("b", b));
+
+        service.StartCycle(CancellationToken.None);
+        await service.Cycle;
+
+        Assert.Null(store.GetLatest(a));
+        Assert.NotNull(store.LastFailureAtOf(a));
+        Assert.NotNull(store.GetLatest(b));
+        Assert.Null(store.LastFailureAtOf(b));
+    }
+
+    [Fact]
+    public async Task A_broker_that_is_slow_to_answer_does_not_delay_the_poll_of_another_and_only_its_own_tick_is_skipped()
+    {
+        var gate = new TaskCompletionSource();
+        var (slow, quick) = (Broker("orders-slow", 3, hold: () => gate.Task), Broker("orders-quick", 5));
+        var (service, store, _, _) = Polls(("slow", slow), ("quick", quick));
+
+        service.StartCycle(CancellationToken.None);
+        for (var i = 0; i < 250 && store.GetLatest(quick) is null; i++) await Task.Delay(20);
+        var quickPolledWhileSlowRuns = store.GetLatest(quick) is not null && store.GetLatest(slow) is null;
+        var secondTick = service.StartCycle(CancellationToken.None);
+        for (var i = 0; i < 250 && store.GetHistory(quick, 10).Length < 2; i++) await Task.Delay(20);
+        var quickPolls = store.GetHistory(quick, 10).Length;
+        gate.SetResult();
+        for (var i = 0; i < 250 && store.GetLatest(slow) is null; i++) await Task.Delay(20);
+
+        Assert.True(quickPolledWhileSlowRuns);
+        Assert.False(secondTick, "the tick skipped the broker still being read");
+        Assert.Equal(2, quickPolls);
+        Assert.Single(store.GetHistory(slow, 10));
+    }
+
+    [Fact]
+    public async Task A_broker_that_was_closed_has_its_snapshots_forgotten_and_is_polled_no_more_and_the_other_goes_on()
+    {
+        var (a, b) = (Broker("orders-a", 3), Broker("orders-b", 5));
+        var (service, store, history, open) = Polls(("a", a), ("b", b));
+        service.StartCycle(CancellationToken.None);
+        await service.Cycle;
+
+        open.RemoveAll(o => ReferenceEquals(o.Provider, a));
+        service.StartCycle(CancellationToken.None);
+        await service.Cycle;
+
+        Assert.Null(store.GetLatest(a));
+        Assert.Empty(store.GetHistory(a, 10));
+        Assert.Equal(2, store.GetHistory(b, 10).Length);
+        Assert.Equal(["a", "b", "b"], history.Readings.Select(r => r.Connection).Order());
+    }
+
+    [Fact]
+    public void The_store_keeps_at_most_120_snapshots_of_each_broker_the_newest()
+    {
+        var store = new MonitoringStore();
+        var (a, b) = (new object(), new object());
+        for (var i = 0; i < 130; i++) store.Add(new MonitoringSnapshot { Source = a, Timestamp = DateTimeOffset.UnixEpoch.AddSeconds(i) });
+        store.Add(new MonitoringSnapshot { Source = b, Timestamp = DateTimeOffset.UnixEpoch });
+
+        Assert.Equal(120, store.GetHistory(a, 500).Length);
+        Assert.Equal(DateTimeOffset.UnixEpoch.AddSeconds(10), store.GetHistory(a, 500)[0].Timestamp);
+        Assert.Equal(DateTimeOffset.UnixEpoch.AddSeconds(129), store.GetLatest(a)!.Timestamp);
+        Assert.Single(store.GetHistory(b, 500));
+    }
+
+    [Fact]
+    public void What_was_acknowledged_between_two_polls_is_counted_queue_by_queue()
+    {
+        static Dictionary<string, long> Of(params (string, long)[] queues) => queues.ToDictionary(q => q.Item1, q => q.Item2);
+
+        Assert.Equal(125, MonitoringBackgroundService.Since(Of(("a", 100), ("b", 50)), Of(("a", 200), ("b", 75))));
+        Assert.Equal(30 + 500, MonitoringBackgroundService.Since(Of(("a", 1_000), ("b", 0)), Of(("a", 30), ("b", 500))));
+        Assert.Equal(0, MonitoringBackgroundService.Since(Of(("a", 100)), Of(("b", 500))));
+        Assert.Equal(7, MonitoringBackgroundService.Since(Of(("a", 100), ("gone", 48_000)), Of(("a", 107), ("came", 31_000))));
+        Assert.Null(MonitoringBackgroundService.Since(null, Of(("a", 1))));
+        Assert.Null(MonitoringBackgroundService.Since(Of(("a", 1)), null));
+    }
+
+    [Fact]
+    public async Task The_snapshot_of_a_broker_that_does_not_count_what_was_processed_says_so_with_null_never_a_zero()
+    {
+        var (provider, _) = FakeBroker.Create((name, _) => name switch
+        {
+            nameof(IMessagingProvider.GetQueuesAsync) => Queues(new QueueInfo { Name = "orders", ActiveMessageCount = 3 }),
+            nameof(IMessagingProvider.GetTopicsAsync) => Topics(),
+            _ => null
+        });
+        var store = new MonitoringStore();
+        var service = Service(store, () => provider);
+
+        service.StartCycle(CancellationToken.None);
+        await service.Cycle;
+
+        var snapshot = store.GetLatest();
+        Assert.NotNull(snapshot);
+        Assert.Null(snapshot.Processed);
+    }
+
+    [Fact]
     public async Task A_count_the_provider_declares_it_does_not_have_is_null_in_the_snapshot_never_a_zero()
     {
         var (provider, fake) = FakeBroker.Create((name, _) => name switch
@@ -342,7 +584,7 @@ public class MonitoringBackgroundServiceTests
     /// A clock the test moves by hand. It keeps the one timer the poll creates, with the due time and period it was
     /// given, and fires its callback once per period that <see cref="Advance"/> passes.
     /// </summary>
-    private sealed class ManualTimeProvider : TimeProvider
+    internal sealed class ManualTimeProvider : TimeProvider
     {
         private readonly object _gate = new();
         private DateTimeOffset _now = new(2026, 11, 13, 9, 0, 0, TimeSpan.Zero);

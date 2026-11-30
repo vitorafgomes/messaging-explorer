@@ -74,6 +74,35 @@ input::placeholder{color:currentColor;opacity:.72}
 
           <sc-if value="{{isDefault}}" hint-placeholder-val="{{true}}">
             <div style="display: flex; flex-direction: column; gap: 20px">
+              <sc-if value="{{several}}" hint-placeholder-val="{{false}}">
+                <section aria-label="Connected brokers" style="display: flex; flex-direction: column; gap: 8px">
+                  <h2 style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; font-variant-numeric: tabular-nums">Connected brokers (2)</h2>
+                  <table style="width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums">
+                    <thead><tr><th scope="col" style="padding: 8px 12px; border-bottom: 1px solid {{t.outline}}; font-size: 12px; line-height: 16px; font-weight: 500; color: {{t.onSurfaceVariant}}; text-align: left">Connection</th><th scope="col" style="padding: 8px 12px; border-bottom: 1px solid {{t.outline}}; font-size: 12px; line-height: 16px; font-weight: 500; color: {{t.onSurfaceVariant}}; text-align: right">Active</th><th scope="col" style="padding: 8px 12px; border-bottom: 1px solid {{t.outline}}; font-size: 12px; line-height: 16px; font-weight: 500; color: {{t.onSurfaceVariant}}; text-align: right">Dead-letter</th><th scope="col" style="padding: 8px 12px; border-bottom: 1px solid {{t.outline}}; font-size: 12px; line-height: 16px; font-weight: 500; color: {{t.onSurfaceVariant}}; text-align: right">Entities</th><th scope="col" style="padding: 8px 12px; border-bottom: 1px solid {{t.outline}}; font-size: 12px; line-height: 16px; font-weight: 500; color: {{t.onSurfaceVariant}}; text-align: left"></th></tr></thead>
+                    <tbody>
+                      <tr style="background: {{t.surfaceLow}}"><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: left"><strong style="font-weight: 500">orders-prod</strong> <span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">contoso-prod.servicebus.windows.net</span></td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right">1,216</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right; color: {{t.error}}; font-weight: 500">40</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right">6</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right"><span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">Shown below</span></td></tr>
+                      <tr><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: left"><strong style="font-weight: 500">orders-dev</strong> <span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">localhost:5672/</span></td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right">8</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right">0</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right">3</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right"><button type="button" class="hov" style="height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: {{t.primary}}; font: inherit; font-weight: 500; cursor: pointer">Show</button></td></tr>
+                    </tbody>
+                  </table>
+                </section>
+                <section aria-label="All connections at once" style="display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-radius: 8px; background: {{t.surfaceLow}}">
+                  <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+                    <strong style="font-size: 14px; line-height: 20px; font-weight: 500">The tables for every connection at once</strong>
+                    <span style="display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 8px; border: 1px dashed {{t.outline}}; border-radius: 4px; font-size: 12px; line-height: 16px; font-weight: 400; color: {{t.onSurfaceVariant}}; white-space: nowrap">Design, not built</span>
+                  </div>
+                  <p style="margin: 0; font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">Today the cards, the trend and the tables below are of the connection marked Shown below. With All connections chosen, the cards add every connection up and each table gains the column Connection, so the same name on two brokers stays on two rows. The trend and Processed stay one connection at a time: their numbers are not comparable between brokers.</p>
+                  <div role="group" aria-label="Which connections the tables show" style="display: inline-flex; align-self: flex-start; border-radius: 999px; overflow: hidden"><button type="button" aria-pressed="false" class="hov" style="height: 32px; padding: 0 16px; border: 1px solid {{t.outline}}; background: transparent; color: {{t.onSurface}}; font: inherit; font-weight: 500; cursor: pointer">One connection</button><button type="button" aria-pressed="true" class="hov" style="height: 32px; padding: 0 16px; border: 1px solid {{t.outline}}; background: {{t.secondaryContainer}}; color: {{t.onSecondaryContainer}}; font: inherit; font-weight: 500; cursor: pointer">All connections</button></div>
+                  <h3 style="margin: 4px 0 0; font-size: 14px; line-height: 20px; font-weight: 500; font-variant-numeric: tabular-nums">Queues (5)</h3>
+                  <table style="width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums">
+                    <thead><tr><th scope="col" style="padding: 8px 12px; border-bottom: 1px solid {{t.outline}}; font-size: 12px; line-height: 16px; font-weight: 500; color: {{t.onSurfaceVariant}}; text-align: left">Connection</th><th scope="col" style="padding: 8px 12px; border-bottom: 1px solid {{t.outline}}; font-size: 12px; line-height: 16px; font-weight: 500; color: {{t.onSurfaceVariant}}; text-align: left">Name</th><th scope="col" style="padding: 8px 12px; border-bottom: 1px solid {{t.outline}}; font-size: 12px; line-height: 16px; font-weight: 500; color: {{t.onSurfaceVariant}}; text-align: right">Active</th><th scope="col" style="padding: 8px 12px; border-bottom: 1px solid {{t.outline}}; font-size: 12px; line-height: 16px; font-weight: 500; color: {{t.onSurfaceVariant}}; text-align: right">Dead-letter</th></tr></thead>
+                    <tbody>
+                      <tr><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: left">orders-prod</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: left; font-weight: 500">orders</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right">1,204</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right; color: {{t.error}}; font-weight: 500">37</td></tr>
+                      <tr><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: left">orders-dev</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: left; font-weight: 500">orders</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right">8</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right">0</td></tr>
+                      <tr><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: left">orders-prod</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: left; font-weight: 500">billing/invoices</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right">18</td><td style="padding: 8px 12px; border-bottom: 1px solid {{t.outlineVariant}}; text-align: right">0</td></tr>
+                    </tbody>
+                  </table>
+                </section>
+              </sc-if>
               <div style="display: flex; gap: 12px; flex-wrap: wrap">
                 <div style="display: flex; flex-direction: column; gap: 2px; flex: 1 1 0; min-width: 132px; box-sizing: border-box; padding: 12px 16px; border-radius: 8px; background: {{t.surfaceLow}}">
                   <span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">Active</span>
@@ -131,7 +160,6 @@ input::placeholder{color:currentColor;opacity:.72}
                 <div style="display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap">
                   <h2 style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; flex: 1 1 200px">Processed, last 24 hours</h2>
                   <span style="font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">Sample data</span>
-                  <span style="display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 8px; border: 1px dashed {{t.outline}}; border-radius: 4px; font-size: 12px; line-height: 16px; font-weight: 400; color: {{t.onSurfaceVariant}}; white-space: nowrap">Design, not built</span>
                 </div>
                 <div style="display: flex; gap: 12px; flex-wrap: wrap">
                   <div style="display: flex; flex-direction: column; gap: 2px; flex: 1 1 0; min-width: 220px; box-sizing: border-box; padding: 12px 16px; border-radius: 8px; background: {{t.surfaceLow}}">
@@ -165,7 +193,6 @@ input::placeholder{color:currentColor;opacity:.72}
               <section aria-label="What this app did" style="display: flex; flex-direction: column; gap: 4px">
                 <div style="display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap">
                   <h2 style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; flex: 1 1 200px">What this app did</h2>
-                  <span style="display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 8px; border: 1px dashed {{t.outline}}; border-radius: 4px; font-size: 12px; line-height: 16px; font-weight: 400; color: {{t.onSurfaceVariant}}; white-space: nowrap">Design, not built</span>
                 </div>
                 <div style="overflow-x: auto">
                 <table style="width: 100%; min-width: 720px; border-collapse: collapse; font-variant-numeric: tabular-nums">
@@ -613,7 +640,7 @@ input::placeholder{color:currentColor;opacity:.72}
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light","section":"Preview"},"state":{"editor":"enum","options":["today","counts","sessions","sessionsConfirm","definitions","loading","empty","error"],"default":"today","section":"Preview"},"environment":{"editor":"enum","options":["production","development"],"default":"production","section":"Preview"},"$preview":{"width":1280,"height":1900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light","section":"Preview"},"state":{"editor":"enum","options":["today","counts","sessions","sessionsConfirm","definitions","loading","empty","error","severalConnections"],"default":"today","section":"Preview"},"environment":{"editor":"enum","options":["production","development"],"default":"production","section":"Preview"},"$preview":{"width":1280,"height":1900}}'>
 const LIGHT = { surface:'#f9f9ff', surfaceLow:'#f2f3fa', surfaceContainer:'#ecedf4', surfaceHigh:'#e6e8ee',
   onSurface:'#191c20', onSurfaceVariant:'#43474e', outline:'#73777f', outlineVariant:'#c3c6cf',
   primary:'#005cbb', onPrimary:'#ffffff', primaryContainer:'#d7e3ff', onPrimaryContainer:'#001b3f',
@@ -697,7 +724,8 @@ class Component extends DCLogic {
     const sh = shared(this.props);
     const { t, bar } = sh;
     const stateProp = this.props.state ?? 'today';
-    const view = s.view ?? stateProp;
+    const several = stateProp === 'severalConnections';
+    const view = s.view ?? (several ? 'today' : stateProp);
     const showMon = MON_VIEWS.includes(view);
 
     const navLink = on => on
@@ -791,7 +819,7 @@ class Component extends DCLogic {
       strip: { status: strip[0], text: strip[1] },
       navM: navLink(showMon), navE: navLink(!showMon),
       showMon, showEnt: !showMon,
-      isDefault: view === 'today', isLoading: view === 'loading', isEmpty: view === 'empty', isError: view === 'error',
+      several, isDefault: view === 'today', isLoading: view === 'loading', isEmpty: view === 'empty', isError: view === 'error',
       showCounts: view === 'counts', hasData: view === 'today' || view === 'counts',
       tabToday: tab(view === 'today'), tabCounts: tab(view === 'counts'),
       toToday: () => this.setState({ view: 'today' }), toCounts: () => this.setState({ view: 'counts' }),

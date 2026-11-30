@@ -92,6 +92,8 @@ export interface ResubmitBatchRequest {
   sequenceNumbers: number[];
   /** Into a target that detects duplicates, send each copy with a new message id; without it such a target refuses the call. */
   newMessageIdOnDuplicateDetection?: boolean;
+  /** Whether the automatic resubmit of a whole dead-letter queue asks for this call; the record of what the app did names it apart. */
+  automatic?: boolean;
 }
 
 export interface MoveBatchRequest {

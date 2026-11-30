@@ -173,6 +173,9 @@ export interface ConnectionStatus {
 
   /** The id of the stored connection that is active, when the API knows it */
   connectionId?: string;
+
+  /** Set on a status published after a connect or an activation that closed no other connection: what runs on the others goes on. */
+  othersKept?: boolean;
 }
 
 /** One item of an import file, as the import preview of the API answers it. It carries no secret. */

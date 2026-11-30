@@ -125,6 +125,9 @@ public class AzureProviderCapabilities : IProviderCapabilities
     public bool SupportsMessageCounts => !_emulator;
 
     /// <inheritdoc />
+    public bool SupportsProcessedCounts => false;
+
+    /// <inheritdoc />
     public bool SupportsDefinitions => true;
 
     /// <inheritdoc />

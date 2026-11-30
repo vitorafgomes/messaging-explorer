@@ -97,7 +97,13 @@ input::placeholder{color:currentColor;opacity:.72}
         <div style="display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap">
           <div style="flex: 1; min-width: 240px">
             <h1 style="margin: 0; font-size: 28px; line-height: 36px; font-weight: 400">Connections</h1>
-            <p style="margin: 0; color: {{t.onSurfaceVariant}}; font-variant-numeric: tabular-nums">3 connections, 1 client, 2 environments. One connection is active at a time.</p>
+            <sc-if value="{{single}}" hint-placeholder-val="{{true}}">
+              <p style="margin: 0; color: {{t.onSurfaceVariant}}; font-variant-numeric: tabular-nums">3 connections, 1 client, 2 environments. One connection is active at a time.</p>
+            </sc-if>
+            <sc-if value="{{several}}" hint-placeholder-val="{{false}}">
+              <p style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; color: {{t.onSurfaceVariant}}; font-variant-numeric: tabular-nums"><span>3 connections, 1 client, 2 environments. {{connectedText}}</span><span style="display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 8px; border: 1px dashed {{t.outline}}; border-radius: 4px; font-size: 12px; line-height: 16px; font-weight: 400; color: {{t.onSurfaceVariant}}; white-space: nowrap">Design, not built</span></p>
+              <p style="margin: 4px 0 0; font-size: 12px; line-height: 16px; color: {{t.onSurfaceVariant}}">Connect adds a connection to the ones already open; Disconnect closes only that one. Entities shows a block for each, and Monitoring reads them all.</p>
+            </sc-if>
           </div>
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
             <button type="button" onClick="{{openImport}}" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 40px; box-sizing: border-box; padding: 0 20px 0 16px; border: 1px solid {{t.outline}}; border-radius: 999px; background: transparent; color: {{t.primary}}; font: inherit; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M12 16V5M7 9l5-5 5 5M5 20h14"></path></svg>Import</button>
@@ -168,8 +174,14 @@ input::placeholder{color:currentColor;opacity:.72}
                   <sc-if value="{{r.on}}" hint-placeholder-val="{{true}}">
                     <a href="Main.dc.html" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 16px 0 12px; border: 1px solid {{t.outline}}; border-radius: 999px; background: transparent; color: {{t.primary}}; font: inherit; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer">Open entities</a>
                   </sc-if>
-                  <sc-if value="{{r.off}}" hint-placeholder-val="{{true}}">
+                  <sc-if value="{{r.offLink}}" hint-placeholder-val="{{true}}">
                     <a href="Main.dc.html" aria-label="{{r.connectLabel}}" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 16px 0 12px; border: 0; border-radius: 999px; background: {{t.primary}}; color: {{t.onPrimary}}; font: inherit; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"></path></svg>Connect</a>
+                  </sc-if>
+                  <sc-if value="{{r.offButton}}" hint-placeholder-val="{{false}}">
+                    <button type="button" onClick="{{r.connect}}" aria-label="{{r.connectLabel}}" class="hov" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 16px 0 12px; border: 0; border-radius: 999px; background: {{t.primary}}; color: {{t.onPrimary}}; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"></path></svg>Connect</button>
+                  </sc-if>
+                  <sc-if value="{{r.canDisconnect}}" hint-placeholder-val="{{false}}">
+                    <button type="button" onClick="{{r.disconnect}}" aria-label="{{r.disconnectLabel}}" class="hov" style="display: inline-flex; align-items: center; height: 32px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{t.outline}}; border-radius: 999px; background: transparent; color: {{t.onSurface}}; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer">Disconnect</button>
                   </sc-if>
                   <button type="button" onClick="{{r.edit}}" aria-label="{{r.editLabel}}" title="{{r.editLabel}}" class="hov" style="display: flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: {{t.onSurfaceVariant}}; font: inherit; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"></path></svg></button>
                   <span aria-hidden="true" style="flex: none; width: 1px; height: 20px; margin: 0 4px; background: {{t.outlineVariant}}"></span>
@@ -837,7 +849,7 @@ input::placeholder{color:currentColor;opacity:.72}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light","section":"Preview"},"state":{"editor":"enum","options":["list","empty","addAzure","addRabbit","edit","groups","export","import","deleteConfirm","connectError"],"default":"list","section":"Preview"},"environment":{"editor":"enum","options":["production","development"],"default":"production","section":"Preview"},"namespaces":{"editor":"enum","options":["loaded","loading","failed"],"default":"loaded","section":"Preview"},"$preview":{"width":1280,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light","section":"Preview"},"state":{"editor":"enum","options":["list","empty","addAzure","addRabbit","edit","groups","export","import","deleteConfirm","connectError","severalConnected"],"default":"list","section":"Preview"},"environment":{"editor":"enum","options":["production","development"],"default":"production","section":"Preview"},"namespaces":{"editor":"enum","options":["loaded","loading","failed"],"default":"loaded","section":"Preview"},"$preview":{"width":1280,"height":900}}'>
 const SI_SUBS = [
   { id: 'prod', name: 'Contoso Production', ns: [['contoso-prod', 'rg-messaging', 'Premium'], ['contoso-prod-eu', 'rg-messaging-eu', 'Premium'], ['contoso-billing', 'rg-billing', 'Standard']] },
   { id: 'nonprod', name: 'Contoso Non-production', ns: [['contoso-staging', 'rg-messaging-stg', 'Standard'], ['contoso-dev', 'rg-messaging-dev', 'Standard']] },
@@ -925,7 +937,9 @@ class Component extends DCLogic {
       : { bg: LIGHT.onSurface, fg: LIGHT.surface, action: DARK.primary };
 
     const stateProp = this.props.state ?? 'list';
-    const view = s.view ?? stateProp;
+    const several = stateProp === 'severalConnected';
+    const view = (s.view ?? stateProp) === 'severalConnected' ? 'list' : (s.view ?? stateProp);
+    const connected = s.connected ?? ['prod', 'dev'];
     const fresh = { replace: false, ed: undefined, rb: undefined, orgClient: undefined, orgEnv: undefined, inc: false };
     const open = (v, extra) => () => this.setState(Object.assign({ view: v }, fresh, extra || {}));
     const marks = s.marks || { Production: true, Development: false };
@@ -940,10 +954,12 @@ class Component extends DCLogic {
     const isEmpty = view === 'empty';
     const activeId = isEmpty ? '' : (prod ? 'prod' : 'dev');
     const rowOf = c => {
-      const on = c.id === activeId;
+      const on = several ? connected.includes(c.id) : c.id === activeId;
       return {
         name: c.name, broker: c.broker, target: c.target, auth: c.auth, lastUsed: c.lastUsed, env: chip(c.envName),
-        on, off: !on, rowBg: on ? t.surfaceLow : 'transparent',
+        on, off: !on, offLink: !on && !several, offButton: !on && several, canDisconnect: on && several,
+        connect: () => this.setState({ connected: [...connected, c.id] }), disconnect: () => this.setState({ connected: connected.filter(id => id !== c.id) }),
+        disconnectLabel: 'Disconnect from ' + c.name, rowBg: on ? t.surfaceLow : 'transparent',
         connectLabel: 'Connect to ' + c.name, editLabel: 'Edit ' + c.name, delLabel: 'Delete ' + c.name,
         edit: open('edit', { row: c.id }), del: open('deleteConfirm', { row: c.id }),
         secretLabel: c.secretLabel,
@@ -969,7 +985,7 @@ class Component extends DCLogic {
             const isOpen = !closed[key];
             return {
               chip: chip(envName), count: plural(list.length, 'connection'), open: isOpen, expanded: isOpen ? 'true' : 'false',
-              turn: isOpen ? 'rotate(90deg)' : 'none', hasActive: !isOpen && list.some(c => c.id === activeId),
+              turn: isOpen ? 'rotate(90deg)' : 'none', hasActive: !isOpen && list.some(c => several ? connected.includes(c.id) : c.id === activeId),
               toggle: () => this.setState({ closed: Object.assign({}, closed, { [key]: isOpen }) }),
               rows: list.map(rowOf)
             };
@@ -1067,6 +1083,7 @@ class Component extends DCLogic {
 
     return {
       t, bar, env, conn, snack,
+      several, single: !several, connectedText: connected.length + (connected.length === 1 ? ' is connected.' : ' are connected at the same time.'),
       hasConn: !isEmpty, noConn: isEmpty,
       isDefault: view === 'list', isLoading: false, isEmpty, isError,
       showList: !isEmpty, showDialog: DIALOGS.includes(view),

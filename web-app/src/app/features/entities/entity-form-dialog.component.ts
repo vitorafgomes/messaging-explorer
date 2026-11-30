@@ -12,7 +12,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { Observable, finalize } from 'rxjs';
 import { EntityKind, QueueInfo, SubscriptionInfo, TopicInfo, TreeNode } from '../../core/models';
-import { EntitySelectionService, QueueService, TopicService, TreeDataBuilderService } from '../../core/services';
+import { EntitySelectionService, QueueService, TopicService, TreeDataBuilderService, injectFor } from '../../core/services';
 import { DURATION_UNITS, DurationInput, describeSeconds, durationInput, inputSeconds, isNever, toTimeSpan } from './duration';
 import { fieldError, forwardTargetError, nameError } from './entity-validation';
 import { connectionContext } from './connection-context';
@@ -28,6 +28,8 @@ export interface EntityFormDialogData {
   topicName?: string;
   /** The entity as read, for an edit. */
   entity?: Entity;
+  /** The open connection the entity belongs to; absent for the connection active as the dialog opens. */
+  connectionId?: string | null;
 }
 
 type FieldType = 'duration' | 'number' | 'flag' | 'text' | 'target';
@@ -104,8 +106,8 @@ export class EntityFormDialogComponent {
   readonly data = inject<EntityFormDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject(MatDialogRef<EntityFormDialogComponent>);
   private readonly dialog = inject(MatDialog);
-  private readonly queues = inject(QueueService);
-  private readonly topics = inject(TopicService);
+  private readonly queues = injectFor(QueueService);
+  private readonly topics = injectFor(TopicService);
   private readonly selection = inject(EntitySelectionService);
   private readonly tree = inject(TreeDataBuilderService);
 
@@ -295,7 +297,7 @@ export class EntityFormDialogComponent {
   }
 
   private forwardTargets(): string[] {
-    const { queues, topics } = this.tree.loadedNames();
+    const { queues, topics } = this.tree.loadedNames(this.data.connectionId);
     const self = !this.creating && this.kind === 'queue' ? this.entityName : null;
     const list = [...queues, ...topics].filter(name => name !== self);
     for (const key of ['forwardTo', 'forwardDeadLetteredMessagesTo']) {

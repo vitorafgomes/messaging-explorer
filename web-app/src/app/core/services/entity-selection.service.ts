@@ -6,6 +6,7 @@ import { QueueService } from './queue.service';
 import { TopicService } from './topic.service';
 import { LoggerService } from './logger.service';
 import { ConnectionService } from './connection.service';
+import { forConnection } from './for-connection';
 import { QueueInfo } from '../models/queue.model';
 import { TopicInfo, SubscriptionInfo } from '../models/topic.model';
 
@@ -16,6 +17,7 @@ export class EntitySelectionService {
   private readonly queueService = inject(QueueService);
   private readonly topicService = inject(TopicService);
   private readonly logger = inject(LoggerService);
+  private readonly connections = inject(ConnectionService);
 
   private stateSubject = new BehaviorSubject<SelectionState>({
     selection: null,
@@ -38,16 +40,21 @@ export class EntitySelectionService {
    * never acted on under another.
    */
   constructor() {
-    inject(ConnectionService).connectionStatus$
+    this.connections.connectionStatus$
       .pipe(skip(1))
       .subscribe(() => this.clearSelection());
   }
 
+  /**
+   * Selects a node. The selection belongs to the connection the node names, else to the one active now, and the
+   * entity is read from that connection.
+   */
   select(node: TreeNode): void {
     this.pendingLoad?.unsubscribe();
+    const connectionId = node.connectionId ?? this.connections.currentConnectionId ?? null;
     if (node.type === 'root' || node.type === 'category') {
       this.stateSubject.next({
-        selection: { type: node.type, node },
+        selection: { type: node.type, node, connectionId },
         loading: false,
         error: null
       });
@@ -61,17 +68,17 @@ export class EntitySelectionService {
       loadingNode: node
     });
 
-    this.pendingLoad = this.loadEntityDetails(node).subscribe({
+    this.pendingLoad = this.loadEntityDetails(node, connectionId).subscribe({
       next: (entity) => {
         this.stateSubject.next({
-          selection: { type: node.type, node, entity },
+          selection: { type: node.type, node, entity, connectionId },
           loading: false,
           error: null
         });
       },
       error: (err) => {
         this.stateSubject.next({
-          selection: { type: node.type, node },
+          selection: { type: node.type, node, connectionId },
           loading: false,
           error: err.message || 'Failed to load entity details'
         });
@@ -91,7 +98,7 @@ export class EntitySelectionService {
   refreshCurrentSelection(): void {
     const current = this.stateSubject.value.selection;
     if (current && current.node) {
-      this.select(current.node);
+      this.select({ ...current.node, connectionId: current.connectionId ?? current.node.connectionId });
     }
   }
 
@@ -107,18 +114,20 @@ export class EntitySelectionService {
     this.treeRefreshSubject.next();
   }
 
-  private loadEntityDetails(node: TreeNode): Observable<QueueInfo | TopicInfo | SubscriptionInfo | undefined> {
+  private loadEntityDetails(node: TreeNode, connectionId: string | null): Observable<QueueInfo | TopicInfo | SubscriptionInfo | undefined> {
+    const queues = forConnection(this.queueService, connectionId);
+    const topics = forConnection(this.topicService, connectionId);
     switch (node.type) {
       case 'queue':
-        return this.queueService.getQueue(node.name);
+        return queues.getQueue(node.name);
       case 'topic':
-        return this.topicService.getTopic(node.name);
+        return topics.getTopic(node.name);
       case 'subscription':
         const subscriptionData = node.data as SubscriptionNodeData | undefined;
         const topicName = node.parent?.name || subscriptionData?.topicName;
         this.logger.log('Loading subscription details:', { nodeName: node.name, topicName, nodeData: node.data, parent: node.parent?.name });
         if (topicName) {
-          return this.topicService.getSubscription(topicName, node.name);
+          return topics.getSubscription(topicName, node.name);
         }
         return of(undefined);
       default:
@@ -134,7 +143,12 @@ export class EntitySelectionService {
     return this.stateSubject.value.loading;
   }
 
-  navigateToSubscription(topicName: string, subscriptionName: string): void {
+  /** Selects a queue by its name, on the connection given or the active one. */
+  navigateToQueue(queueName: string, connectionId?: string): void {
+    this.select({ id: `queue-${queueName}`, name: queueName, type: 'queue', icon: 'inbox', expandable: false, level: 1, connectionId });
+  }
+
+  navigateToSubscription(topicName: string, subscriptionName: string, connectionId?: string): void {
     const node: TreeNode = {
       id: `${topicName}/subscriptions/${subscriptionName}`,
       name: subscriptionName,
@@ -143,6 +157,7 @@ export class EntitySelectionService {
       expandable: false,
       level: 2,
       data: { topicName } as SubscriptionNodeData,
+      connectionId,
     };
     this.select(node);
   }

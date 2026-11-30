@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiService } from './api.service';
+import { ApiCalls, ApiService, onConnection } from './api.service';
 import { apiPath } from './api-path';
 import { SessionDetail, SessionEntity, SessionList, SessionStateWrite } from '../models';
 
@@ -12,7 +12,13 @@ import { SessionDetail, SessionEntity, SessionList, SessionStateWrite } from '..
   providedIn: 'root'
 })
 export class SessionService {
-  private api = inject(ApiService);
+  private readonly root = inject(ApiService);
+  private readonly api: ApiCalls = this.root;
+
+  /** The same calls, sent to one open connection instead of the active one. */
+  on(connectionId: string): this {
+    return onConnection(this, this.root, connectionId);
+  }
 
   list(entity: SessionEntity, maxMessages = 1000): Observable<SessionList> {
     return this.api.get<SessionList>(`${sessions(entity)}${apiPath`?maxMessages=${maxMessages}`}`);

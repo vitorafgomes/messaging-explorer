@@ -31,6 +31,17 @@ public class RabbitMQProviderCapabilitiesTests
         Assert.True(capabilities.SupportsDeadLetterQueue);
     }
 
+    [Theory]
+    [InlineData("Endpoint=sb://example.servicebus.windows.net/;SharedAccessKeyName=K;SharedAccessKey=S")]
+    [InlineData("Endpoint=sb://localhost:5673;SharedAccessKeyName=K;SharedAccessKey=S;UseDevelopmentEmulator=true;")]
+    public void RabbitMQ_declares_that_it_counts_what_was_processed_and_Azure_Service_Bus_that_it_does_not(string connectionString)
+    {
+        Assert.True(RabbitMQProviderCapabilities.Instance.SupportsProcessedCounts);
+        Assert.False(AzureProviderCapabilities.For(new AzureConnectionConfig { ConnectionString = connectionString }).SupportsProcessedCounts);
+        Assert.Null(((ServiceBusExplorer.Core.Abstractions.IQueueEntity)new ServiceBusExplorer.Core.Models.QueueInfo { Name = "orders" }).AcknowledgedMessageCount);
+        Assert.Null(((ServiceBusExplorer.Core.Abstractions.IQueueEntity)new ServiceBusExplorer.Core.Models.QueueInfo { Name = "orders" }).AcknowledgedPerSecond);
+    }
+
     [Fact]
     public void With_no_connection_Azure_Service_Bus_declares_what_a_namespace_does_and_RabbitMQ_declares_message_counts()
     {

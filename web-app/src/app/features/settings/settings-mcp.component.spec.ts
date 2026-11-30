@@ -96,12 +96,17 @@ describe('SettingsMcpComponent: the MCP server group of Settings, as Settings.dc
     return create();
   }
 
-  async function create() {
+  /** Creates the group. It starts closed, so by default it is opened with a click on its name, as a user does before looking inside. */
+  async function create(open = true) {
     const fixture = TestBed.createComponent(SettingsMcpComponent);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
+    if (open) {
+      el.querySelector<HTMLElement>('section[aria-label="MCP server"] h2 > button[aria-expanded="false"]')?.click();
+      fixture.detectChanges();
+    }
     const refresh = async () => { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); };
     const button = (label: string) => Array.from(el.querySelectorAll<HTMLElement>('button, a')).find(b => words(b) === label || b.getAttribute('aria-label') === label);
     const row = (label: string) => Array.from(el.querySelectorAll('.setting-row')).find(r => words(r.querySelector('.row-label')) === label);
@@ -122,6 +127,62 @@ describe('SettingsMcpComponent: the MCP server group of Settings, as Settings.dc
     groupService.getGroups.mockImplementation(() => of(GROUPS));
   });
 
+  describe('the group opens and closes on its name, as Settings.dc.html draws it', () => {
+    const closedRender = async (start: Partial<McpState> = {}) => {
+      api = fakeApi(start);
+      await TestBed.configureTestingModule({
+        imports: [SettingsMcpComponent],
+        providers: [provideNoopAnimations(), { provide: ApiService, useValue: api },
+          { provide: ConnectionService, useValue: connectionService }, { provide: ConnectionGroupService, useValue: groupService }],
+      }).compileComponents();
+      return create(false);
+    };
+    const nameOf = (group: Element | null) => group?.querySelector('h2 > button') as HTMLButtonElement;
+    const chevron = (name: Element) => name.querySelectorAll('svg')[1] as SVGElement;
+
+    it('MCP server starts closed', async () => {
+      const { group } = await closedRender();
+      const name = nameOf(group());
+
+      expect(name, 'the name of the group is a button').toBeTruthy();
+      expect(name.getAttribute('aria-expanded'), 'the group starts closed').toBe('false');
+      expect(words(group()?.querySelector('.group-head')), 'its name and its description show while closed')
+        .toBe('MCP server An assistant such as Claude Code reads the brokers through this app.');
+      expect(group()?.querySelector('.group-body'), 'none of its content is rendered while closed').toBeNull();
+      expect(group()?.querySelector('[role="switch"]'), 'no switch while closed').toBeNull();
+      expect(name.querySelectorAll('svg')[0].classList.contains('mcp-mark'), 'the MCP mark comes before the name').toBe(true);
+      expect(chevron(name).getAttribute('aria-hidden'), 'the chevron is hidden from assistive technology').toBe('true');
+      expect(chevron(name).style.transform, 'the chevron is turned to the side while closed').toBe('rotate(-90deg)');
+    });
+
+    it('a click on the name MCP server opens the group and another closes it', async () => {
+      const { group, fixture } = await closedRender();
+      const name = nameOf(group());
+      expect(name.tagName, 'a native button, so Enter and Space open it too').toBe('BUTTON');
+      expect(name.getAttribute('type')).toBe('button');
+      expect(words(name), 'the button is named by the group\'s name alone').toBe('MCP server');
+
+      name.click();
+      fixture.detectChanges();
+      expect(name.getAttribute('aria-expanded'), 'a click opens the group').toBe('true');
+      expect(words(group()?.querySelector('[role="status"]')), 'its content shows once open').toBe('Active. Answering on this computer only.');
+      expect(chevron(name).style.transform, 'the chevron points down while open').toBe('');
+
+      name.click();
+      fixture.detectChanges();
+      expect(name.getAttribute('aria-expanded'), 'another click closes it').toBe('false');
+      expect(group()?.querySelector('.group-body'), 'its content is gone once closed').toBeNull();
+      expect(chevron(name).style.transform).toBe('rotate(-90deg)');
+    });
+
+    it('while closed, the group still reads what assistants did every 5 seconds, so it is current when opened', async () => {
+      vi.useFakeTimers();
+      await closedRender();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(api.get.mock.calls.filter(c => c[0] === 'mcp/activity').length, 'read at the start and again after 5 seconds, closed').toBe(2);
+    });
+  });
+
   describe('an API without the feature, and one that fails', () => {
     it('an API without the MCP server (404 on GET mcp) shows no group at all, and no error panel', async () => {
       api = fakeApi();
@@ -136,6 +197,21 @@ describe('SettingsMcpComponent: the MCP server group of Settings, as Settings.dc
       expect(group(), 'no "MCP server" group against an API that lacks the feature').toBeNull();
       expect(el.querySelector('[role="alert"]'), 'a missing feature is not an error').toBeNull();
       expect(api.get.mock.calls.map(c => c[0]), 'nothing else of the feature is asked for').toStrictEqual(['mcp']);
+    });
+
+    it('a GET mcp that fails shows its error and Retry although the group was left closed', async () => {
+      api = fakeApi();
+      api.get.mockReturnValueOnce(fail(500, 'The settings file could not be read.'));
+      await TestBed.configureTestingModule({
+        imports: [SettingsMcpComponent],
+        providers: [provideNoopAnimations(), { provide: ApiService, useValue: api },
+          { provide: ConnectionService, useValue: connectionService }, { provide: ConnectionGroupService, useValue: groupService }],
+      }).compileComponents();
+      const { el, group } = await create(false);
+
+      expect(el.querySelector('section[aria-label="MCP server"] h2 > button')?.getAttribute('aria-expanded'), 'a failed load opens the group').toBe('true');
+      expect(words(group()?.querySelector('[role="alert"]')), 'the failure and Retry are on the screen without a click')
+        .toBe('The MCP server settings could not be read: The settings file could not be read. Retry');
     });
 
     it('a GET mcp that fails otherwise is an error in the group, with Retry, never a group that silently disappears', async () => {

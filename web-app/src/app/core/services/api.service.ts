@@ -10,6 +10,20 @@ export interface ApiFailure {
   status: number;
 }
 
+/** The verbs of the API, as a service that reaches a broker uses them. */
+export type ApiCalls = Pick<ApiService, 'get' | 'post' | 'put' | 'patch' | 'delete'>;
+
+/** The request header that names the open connection a call acts on. */
+export const CONNECTION_HEADER = 'X-Connection-Id';
+
+/**
+ * A copy of a service whose calls go to one open connection: the same methods, with its `api` bound to that
+ * connection. The service itself is left as it was.
+ */
+export function onConnection<T extends object>(service: T, api: ApiService, connectionId: string): T {
+  return Object.create(service, { api: { value: api.for(connectionId) } }) as T;
+}
+
 interface ElectronApi {
   getApiPort?: () => Promise<number>;
   getApiSecret?: () => Promise<string>;
@@ -71,11 +85,26 @@ export class ApiService {
     }
   }
 
-  private getHeaders(): { headers?: HttpHeaders } {
-    if (this.apiSecret) {
-      return { headers: new HttpHeaders({ 'X-Api-Key': this.apiSecret }) };
-    }
-    return {};
+  private getHeaders(connectionId?: string): { headers?: HttpHeaders } {
+    const headers: Record<string, string> = {};
+    if (this.apiSecret) headers['X-Api-Key'] = this.apiSecret;
+    if (connectionId !== undefined) headers[CONNECTION_HEADER] = connectionId;
+    return Object.keys(headers).length > 0 ? { headers: new HttpHeaders(headers) } : {};
+  }
+
+  /**
+   * The same verbs, each call naming the open connection it acts on, so the API never sends it to another. It
+   * refuses an empty name: the API reads that as no name and would act on the active connection.
+   */
+  for(connectionId: string): ApiCalls {
+    if (typeof connectionId !== 'string' || connectionId.trim() === '') throw new Error('A connection is required.');
+    return {
+      get: <T>(endpoint: string) => this.get<T>(endpoint, connectionId),
+      post: <T>(endpoint: string, data: any) => this.post<T>(endpoint, data, connectionId),
+      put: <T>(endpoint: string, data: any) => this.put<T>(endpoint, data, connectionId),
+      patch: <T>(endpoint: string, data: unknown) => this.patch<T>(endpoint, data, connectionId),
+      delete: <T>(endpoint: string) => this.delete<T>(endpoint, connectionId),
+    };
   }
 
   private waitForReady<T>(request: () => Observable<T>): Observable<T> {
@@ -89,40 +118,40 @@ export class ApiService {
     }));
   }
 
-  get<T>(endpoint: string): Observable<T> {
+  get<T>(endpoint: string, connectionId?: string): Observable<T> {
     const separator = endpoint.includes('?') ? '&' : '?';
     const cacheBuster = `_t=${Date.now()}`;
     return this.noted('GET', endpoint, this.waitForReady(() => {
       const url = `${this.baseUrl}/${endpoint}${separator}${cacheBuster}`;
-      return this.http.get<T>(url, this.getHeaders());
+      return this.http.get<T>(url, this.getHeaders(connectionId));
     }));
   }
 
-  post<T>(endpoint: string, data: any): Observable<T> {
+  post<T>(endpoint: string, data: any, connectionId?: string): Observable<T> {
     return this.noted('POST', endpoint, this.waitForReady(() => {
       const url = `${this.baseUrl}/${endpoint}`;
-      return this.http.post<T>(url, data, this.getHeaders());
+      return this.http.post<T>(url, data, this.getHeaders(connectionId));
     }));
   }
 
-  put<T>(endpoint: string, data: any): Observable<T> {
+  put<T>(endpoint: string, data: any, connectionId?: string): Observable<T> {
     return this.noted('PUT', endpoint, this.waitForReady(() => {
       const url = `${this.baseUrl}/${endpoint}`;
-      return this.http.put<T>(url, data, this.getHeaders());
+      return this.http.put<T>(url, data, this.getHeaders(connectionId));
     }));
   }
 
-  patch<T>(endpoint: string, data: unknown): Observable<T> {
+  patch<T>(endpoint: string, data: unknown, connectionId?: string): Observable<T> {
     return this.noted('PATCH', endpoint, this.waitForReady(() => {
       const url = `${this.baseUrl}/${endpoint}`;
-      return this.http.patch<T>(url, data, this.getHeaders());
+      return this.http.patch<T>(url, data, this.getHeaders(connectionId));
     }));
   }
 
-  delete<T>(endpoint: string): Observable<T> {
+  delete<T>(endpoint: string, connectionId?: string): Observable<T> {
     return this.noted('DELETE', endpoint, this.waitForReady(() => {
       const url = `${this.baseUrl}/${endpoint}`;
-      return this.http.delete<T>(url, this.getHeaders());
+      return this.http.delete<T>(url, this.getHeaders(connectionId));
     }));
   }
 }

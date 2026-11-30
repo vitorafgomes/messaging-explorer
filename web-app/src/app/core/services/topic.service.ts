@@ -2,7 +2,7 @@ import { SendBatchResult, SendMessageResult } from './queue.service';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
-import { ApiService } from './api.service';
+import { ApiCalls, ApiService, onConnection } from './api.service';
 import { apiPath } from './api-path';
 import {
   TopicInfo, SubscriptionInfo, MessageInfo, SendMessageRequest, BatchOperationResult, DeleteBatchRequest, ResubmitBatchRequest,
@@ -22,7 +22,13 @@ import {
   providedIn: 'root'
 })
 export class TopicService {
-  private api = inject(ApiService);
+  private readonly root = inject(ApiService);
+  private readonly api: ApiCalls = this.root;
+
+  /** The same calls, sent to one open connection instead of the active one. */
+  on(connectionId: string): this {
+    return onConnection(this, this.root, connectionId);
+  }
 
   // =========================================================================
   // Topics / Exchanges
@@ -258,8 +264,8 @@ export class TopicService {
    * @param sequenceNumbers - Array of sequence numbers to resubmit
    * @returns Observable with batch operation result containing success/failure counts and details
    */
-  resubmitDeadLetterMessages(topicName: string, subscriptionName: string, sequenceNumbers: number[], newMessageIdOnDuplicateDetection = false): Observable<BatchOperationResult> {
-    const request: ResubmitBatchRequest = { sequenceNumbers, newMessageIdOnDuplicateDetection };
+  resubmitDeadLetterMessages(topicName: string, subscriptionName: string, sequenceNumbers: number[], newMessageIdOnDuplicateDetection = false, automatic = false): Observable<BatchOperationResult> {
+    const request: ResubmitBatchRequest = { sequenceNumbers, newMessageIdOnDuplicateDetection, ...(automatic && { automatic }) };
     return this.api.post<BatchOperationResult>(apiPath`topics/${topicName}/subscriptions/${subscriptionName}/deadletter/resubmit-batch`, request);
   }
 
@@ -292,8 +298,8 @@ export class TopicService {
   }
 
   /** Resubmits the given transfer dead-letter messages of a subscription to its topic. */
-  resubmitTransferDeadLetterMessages(topicName: string, subscriptionName: string, sequenceNumbers: number[], newMessageIdOnDuplicateDetection = false): Observable<BatchOperationResult> {
-    const request: ResubmitBatchRequest = { sequenceNumbers, newMessageIdOnDuplicateDetection };
+  resubmitTransferDeadLetterMessages(topicName: string, subscriptionName: string, sequenceNumbers: number[], newMessageIdOnDuplicateDetection = false, automatic = false): Observable<BatchOperationResult> {
+    const request: ResubmitBatchRequest = { sequenceNumbers, newMessageIdOnDuplicateDetection, ...(automatic && { automatic }) };
     return this.api.post<BatchOperationResult>(apiPath`topics/${topicName}/subscriptions/${subscriptionName}/transferdeadletter/resubmit-batch`, request);
   }
 

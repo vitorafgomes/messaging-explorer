@@ -1,3 +1,93 @@
+## [2026-11-27] record | Entities keeps the tree it read; queues in the bell
+Coming back to Entities reads no broker when nothing changed, and the bell lists queues with dead-letter messages; see [[pages/history/web-app]].
+
+## [2026-11-26] feature | Entities shows the entities of every open connection at the same time
+Step 7 of several connections: one tree per block, hide and show remembered. [[pages/roadmap/several-connections]]
+
+## [2026-11-26] feature | The tray marks every open connection and follows the app
+The channel `connections-updated` gained its sender; `set-active-connection` is gone. [[pages/services/electron-shell/ipc-and-tray]]
+
+## [2026-11-26] feature | A run's card and the messages dialog name their own connection
+The last two places of step 5 that read the active connection. [[pages/roadmap/several-connections]]
+
+## [2026-11-26] fix | What the review of several connections found: runs of other connections stopped, a bell click that could select on the wrong broker
+Closing the active connection stops only its runs; a failed switch from the bell selects nothing. [[pages/invariants/bulk-operations-are-at-least-once]]
+
+## [2026-11-26] feature | The bell and Monitoring see every open connection
+Asked by the owner after trying two connections at once. [[pages/roadmap/several-connections]]
+
+## [2026-11-26] feature | Entities draws one block for each open connection, one open at a time
+Step 7 of several connections, in part. [[pages/roadmap/several-connections]]
+
+## [2026-11-26] feature | Several connections can be open at once, from the Connections screen
+Step 6 of several connections; the app works on one open connection at a time. [[pages/roadmap/several-connections]]
+
+## [2026-11-26] feature | A selection carries its connection, and the entity panel acts on it
+Step 5 of several connections, third part; a dialog hands its connection to what it starts. [[pages/services/web-app/how-the-rules-are-kept]]
+
+## [2026-11-26] feature | A dialog keeps acting on the connection it was opened for
+Step 5 of several connections, in part: the web app names the connection of a call; dialogs and automatic resubmit runs are bound. [[pages/services/web-app/how-the-rules-are-kept]]
+
+## [2026-11-26] feature | Monitoring polls every open connection, each on its own
+Step 4 of several connections; the API side of the plan is done. [[pages/services/api/monitoring]]
+
+## [2026-11-26] feature | Capabilities and the list of what is open, per connection
+Step 3 of several connections, two read-only routes. [[pages/roadmap/several-connections]]
+
+## [2026-11-26] feature | A request names the connection it acts on
+Step 2 of several connections: the header X-Connection-Id, the active one when absent, 409 and no broker when it is not open. [[pages/roadmap/several-connections]]
+
+## [2026-11-26] feature | The API holds a registry of open providers in place of the static slot
+Step 1 of several connections: connect still replaces, keepOthers adds, one can be closed by id, a provider in use is not disposed, shutdown closes all. [[pages/roadmap/several-connections]]
+
+## [2026-11-26] decision | ADR 0010 accepted: several connections open at the same time
+The owner answered yes to the four choices as proposed; building starts with the registry of open providers. [[pages/decisions/0010-several-connections-open-at-the-same-time]]
+
+## [2026-11-26] plan | Several connections at once: the inventory and the order of building
+What assumes one connected broker in the API and in the web app, eight steps, tests first; nothing built. [[pages/roadmap/several-connections]]
+
+## [2026-11-25] decision | ADR 0010 proposed: several connections open at the same time
+Every request names its connection; nothing is built. [[pages/decisions/0010-several-connections-open-at-the-same-time]]
+
+## [2026-11-25] fix | Monitoring history: what an independent reading of the code found, fixed with a test each
+No broker call before a purge, readings as differences per queue, hour totals per call, a delete that forgets the session. [[pages/services/api/history-readings]]
+
+## [2026-11-25] design | The Entities artboard draws several connections open at the same time, not built
+A state of `context/prototypes/web-app/Main.dc.html`: one block per connection with its environment and broker, an eye that hides or shows its entities without disconnecting. The API holds one provider today; it needs a decision record before any code.
+
+## [2026-11-25] fix | Monitoring's Processed and What this app did read as the approved artboard again
+The build had drifted: a Connection column, no Auto resubmit, no purge count. The artboard is the approved one; the filter names an automatic resubmit and counts what waited before a purge. [[pages/services/web-app/features-monitoring]]
+
+## [2026-11-25] test | Monitoring's new sections have an end-to-end test, and the cards and the chart take the artboard's measures
+The RabbitMQ end-to-end file reads the Processed cards, the chart and the table from the real API; the older Monitoring test waited less than one poll. [[pages/services/web-app/tests]]
+
+## [2026-11-24] feature | Monitoring draws the last 24 hours per hour, from one count reading per poll
+What the broker acknowledged and what this app did, on disk with the history on and in memory for the session with it off. [[pages/services/api/history-readings]]
+
+## [2026-11-24] feature | Monitoring shows what was processed: counted by RabbitMQ, and done by this app
+The acknowledged deliveries from the management statistics the poll already reads, null for a broker that does not count them, beside the totals of the app's own record. [[pages/services/api/monitoring]]
+
+## [2026-11-24] feature | Monitoring shows what this app did: each resubmit, delete, move, purge and send, recorded by a filter
+Names and numbers only, one row per run, kept for the session with the history off; no controller changed. [[pages/services/api/history]]
+
+## [2026-11-24] feature | The Monitoring history: a setting off by default, a SQLite file with a bound, and its row in Settings
+Three routes under api/history, pruned at start and hourly, deleted on request, when turned off and by Clear all data; nothing records into it yet. [[pages/services/api/history]]
+
+## [2026-11-24] fix | The report of an automatic resubmit holds every resubmitted message, whole
+Asked by the owner after three reports of the morning came out with counts only; the run now reads the bodies always. [[pages/services/web-app/bulk-automatic-resubmit-progress]]
+
+## [2026-11-24] feature | The group Local test brokers of Settings calls the five routes
+Add, start, stop and remove per broker, the license ticked by the user, Docker named once asked, Remove after a confirmation, polling only while a broker is under way; a failed broker is told added or not from the last operation sent. [[pages/services/web-app/features-settings-local-brokers]]
+
+## [2026-11-23] feature | The backend of the local test brokers: docker compose behind five routes nothing calls yet
+Two compose projects, one per broker, fixed arguments, the password generated and masked, the emulator refused without the stored license, the stop at quit; run by hand on Linux. [[pages/services/api/local-brokers]]
+
+## [2026-11-23] feature | The groups of Settings open and close on their name and start closed
+Updates, Data, MCP server and Developer, as Settings.dc.html draws them; the open ones are kept on this computer. [[pages/services/web-app/features-settings-and-folders]]
+
+## [2026-11-23] decision | ADR 0009 proposes local test brokers in Docker, started from Settings
+The API runs one fixed docker compose command for an Azure Service Bus emulator and a RabbitMQ, each added, started and stopped per broker from Settings; four choices wait for the owner. [[pages/decisions/0009-local-test-brokers-in-docker]]
+
 ## [2026-11-20] feature | The MCP server lists in pages, reads one message in full and gives structured content
 The four lists answer { items, next } with limit and after, read_message reads a body in pieces of 8000 characters under the protection of a peek, an object answer is also structured content, and the level Read says bodies are read. [[pages/services/api/mcp-reading]]
 

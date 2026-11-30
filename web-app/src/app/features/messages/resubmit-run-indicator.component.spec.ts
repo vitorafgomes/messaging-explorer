@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { Observable, of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
 import { ResubmitRunIndicatorComponent } from './resubmit-run-indicator.component';
 import { ContinuousResubmitDialogComponent } from './continuous-resubmit-dialog.component';
-import { ResubmitRun, ResubmitRunService } from '../../core/services';
+import { ConnectionGroupService, ConnectionService, ResubmitRun, ResubmitRunService } from '../../core/services';
 
 function fakeRun(entityName: string, read: number, total: number, topicName?: string): ResubmitRun {
   return {
@@ -25,6 +25,7 @@ const text = (e: Element | null | undefined) => {
 describe('ResubmitRunIndicatorComponent', () => {
   let activeRuns: ReturnType<typeof signal<ResubmitRun[]>>;
   let dialog: { open: ReturnType<typeof vi.fn> };
+  let connections: { currentConnectionId: string | null; getConnections: () => Observable<unknown> };
 
   function render(environment?: string | null) {
     TestBed.configureTestingModule({
@@ -32,6 +33,8 @@ describe('ResubmitRunIndicatorComponent', () => {
       providers: [
         provideNoopAnimations(),
         { provide: ResubmitRunService, useValue: { activeRuns } },
+        { provide: ConnectionService, useValue: connections },
+        { provide: ConnectionGroupService, useValue: { getGroups: () => of([{ id: 'g-prod', name: 'Production' }, { id: 'g-dev', name: 'Development' }]) } },
         { provide: MatDialog, useValue: dialog }
       ]
     });
@@ -44,6 +47,7 @@ describe('ResubmitRunIndicatorComponent', () => {
   beforeEach(() => {
     activeRuns = signal<ResubmitRun[]>([]);
     dialog = { open: vi.fn() };
+    connections = { currentConnectionId: 'c-prod', getConnections: () => of([{ id: 'c-prod', name: 'orders-prod', environmentId: 'g-prod' }, { id: 'c-dev', name: 'orders-dev', environmentId: 'g-dev' }, { id: 'c-none', name: 'local' }]) };
   });
 
   it('draws nothing while no run is active', () => {
@@ -66,6 +70,36 @@ describe('ResubmitRunIndicatorComponent', () => {
     const card = (render(null).nativeElement as HTMLElement).querySelector('.run-card');
 
     expect(text(card?.querySelector('.where'))).toBe('Dead-letter of eu, back to the topic sales. sample.example.net.');
+  });
+
+  it('a run on an open connection that is not the active one is named by the environment of its own connection, never by the active one', () => {
+    const onDev = { ...fakeRun('orders', 1, 2), connection: 'dev.example.net' } as ResubmitRun;
+    (onDev.target as { connectionId?: string }).connectionId = 'c-dev';
+    const onNone = { ...fakeRun('audit', 1, 2), connection: 'local.example.net' } as ResubmitRun;
+    (onNone.target as { connectionId?: string }).connectionId = 'c-none';
+    const onActive = fakeRun('billing', 1, 2);
+    (onActive.target as { connectionId?: string }).connectionId = 'c-prod';
+    activeRuns.set([onDev, onNone, onActive]);
+    const fixture = render('Production');
+    fixture.detectChanges();
+
+    const where = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.where')).map(text);
+    expect(where).toStrictEqual([
+      'Dead-letter of orders, back to the queue. Development, dev.example.net.',
+      'Dead-letter of audit, back to the queue. local.example.net.',
+      'Dead-letter of billing, back to the queue. Production, sample.example.net.'
+    ]);
+  });
+
+  it('when the stored connections cannot be read, a run on another connection names its connection alone rather than the active environment', () => {
+    connections.getConnections = () => throwError(() => ({ status: 500 }));
+    const onDev = { ...fakeRun('orders', 1, 2), connection: 'dev.example.net' } as ResubmitRun;
+    (onDev.target as { connectionId?: string }).connectionId = 'c-dev';
+    activeRuns.set([onDev]);
+    const fixture = render('Production');
+    fixture.detectChanges();
+
+    expect(text((fixture.nativeElement as HTMLElement).querySelector('.where'))).toBe('Dead-letter of orders, back to the queue. dev.example.net.');
   });
 
   it('Stop on the card stops the run the way the dialog does: the request in flight is aborted and its messages are reported as possible duplicates', async () => {

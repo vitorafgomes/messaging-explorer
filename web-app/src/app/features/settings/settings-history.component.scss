@@ -1,0 +1,52 @@
+:host {
+  display: contents;
+}
+
+.setting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+  min-height: 48px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.row-label {
+  flex: 0 0 168px;
+  padding-top: 6px;
+  font: var(--mat-sys-title-small);
+}
+
+.row-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.muted {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.mono {
+  font-family: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.inline-error {
+  margin: 0;
+  color: var(--mat-sys-error);
+}
+
+.history-block {
+  padding-left: 16px;
+  border-left: 2px solid var(--mat-sys-outline-variant);
+}
+
+.danger-button {
+  color: var(--mat-sys-error);
+  border-color: var(--mat-sys-error);
+}

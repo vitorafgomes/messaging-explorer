@@ -41,7 +41,7 @@ export interface ClearAllDataResult {
           <app-environment-line [mark]="context().mark">Connected now to <strong>{{ status.namespace }}</strong>; the app disconnects first.</app-environment-line>
         }
       }
-      <p>This deletes every saved connection, client and environment from this computer, with the secrets stored in them. No broker is touched. It cannot be undone.</p>
+      <p>This deletes every saved connection, client and environment, and the Monitoring history, from this computer, with the secrets stored in them. No broker is touched. It cannot be undone.</p>
 
       @switch (countsState()) {
         @case ('loading') {

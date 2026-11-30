@@ -49,6 +49,31 @@
   }
 }
 
+.group-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin: -8px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mat-sys-surface-container-high);
+  }
+}
+
+.chevron {
+  flex: none;
+  margin-left: auto;
+}
+
 .group-body {
   display: flex;
   flex-direction: column;

@@ -2,7 +2,7 @@
 title: "Core: Public contract and flow"
 version: "1.1"
 date: 2026-11-13
-updated: 2026-11-14
+updated: 2026-11-24
 changes: "v1.1: GetTopicAsync takes a token; SubscriptionInfo.RuleCount; CancelScheduledMessagesAsync takes a queue or a topic name"
 page_type: service
 status: active
@@ -55,3 +55,5 @@ flowchart TD
 The API resolves a saved connection with the secret (`GetConnectionWithSecretAsync`), asks `ProviderFactory.CreateConnectedProviderAsync` for a connected provider (`src/ServiceBusExplorer.Core/Providers/ProviderFactory.cs#CreateConnectedProviderAsync`; it disposes the provider if `ConnectAsync` throws, `src/ServiceBusExplorer.Core/Providers/ProviderFactory.cs#CreateConnectedProviderAsync`) and calls the interface. Providers are not thread-safe singletons: each holds one client and one config, and `DisconnectAsync` nulls them (`src/ServiceBusExplorer.Core/Providers/Azure/AzureServiceBusProvider.cs#DisconnectAsync`).
 
 **Since 2026-11-14** `GetTopicAsync` takes a `CancellationToken` (`src/ServiceBusExplorer.Core/Abstractions/IMessagingProvider.cs#GetTopicAsync`), passed from the request, and `SubscriptionInfo.RuleCount` is null where the rules were not counted (`src/ServiceBusExplorer.Core/Models/SubscriptionInfo.cs#RuleCount`).
+
+**Processed counts (2026-11-24).** `IProviderCapabilities.SupportsProcessedCounts` says whether the broker counts acknowledged deliveries per queue: RabbitMQ true, Azure Service Bus false (`src/ServiceBusExplorer.Core/Abstractions/IProviderCapabilities.cs#SupportsProcessedCounts`). `IQueueEntity.AcknowledgedMessageCount` and `AcknowledgedPerSecond` carry them and are null by default, so a provider that does not count them answers null, never a zero (`src/ServiceBusExplorer.Core/Abstractions/IQueueEntity.cs#AcknowledgedMessageCount`). The Monitoring poll reads them: [[pages/services/api/monitoring]].

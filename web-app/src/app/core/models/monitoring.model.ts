@@ -2,6 +2,14 @@ export interface MonitoringSnapshot {
   timestamp: string;
   queues: MonitoringEntity[];
   subscriptions: MonitoringSubscription[];
+  /** What the broker counted as processed; null when it does not count it, and absent from an older API. */
+  processed?: MonitoringProcessed | null;
+}
+
+/** The deliveries the broker counted as acknowledged on every queue since it began counting, and how many per minute now. */
+export interface MonitoringProcessed {
+  acknowledged: number;
+  perMinute: number;
 }
 
 /**

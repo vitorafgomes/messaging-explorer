@@ -1,12 +1,18 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiService } from './api.service';
+import { ApiCalls, ApiService, onConnection } from './api.service';
 import { apiPath } from './api-path';
 import { MonitoringEntity, MonitoringSnapshot, MonitoringStatus, MonitoringSubscription } from '../models/monitoring.model';
 
 @Injectable({ providedIn: 'root' })
 export class MonitoringService {
-  private api = inject(ApiService);
+  private readonly root = inject(ApiService);
+  private readonly api: ApiCalls = this.root;
+
+  /** The same calls, sent to one open connection instead of the active one. */
+  on(connectionId: string): this {
+    return onConnection(this, this.root, connectionId);
+  }
 
   getSnapshot(): Observable<MonitoringStatus> {
     return this.api.get<MonitoringStatus>('monitoring/snapshot');

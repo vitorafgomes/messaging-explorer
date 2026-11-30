@@ -12,6 +12,15 @@ public interface IQueueEntity : IMessagingEntity
     long ActiveMessageCount { get; }
 
     /// <summary>
+    /// How many deliveries of this queue the broker counted as acknowledged since it began counting; null when the
+    /// broker does not count them. See <see cref="IProviderCapabilities.SupportsProcessedCounts"/>.
+    /// </summary>
+    long? AcknowledgedMessageCount => null;
+
+    /// <summary>How many deliveries per second the broker is acknowledging now; null when it does not count them.</summary>
+    double? AcknowledgedPerSecond => null;
+
+    /// <summary>
     /// The number of messages in the dead letter queue.
     /// </summary>
     long DeadLetterMessageCount { get; }

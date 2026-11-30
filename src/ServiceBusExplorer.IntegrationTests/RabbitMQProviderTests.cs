@@ -278,6 +278,26 @@ public sealed class RabbitMQProviderTests(RabbitMqFixture fixture) : IAsyncLifet
     }
 
     [Fact]
+    public async Task The_queue_list_says_how_many_deliveries_the_broker_counted_as_acknowledged()
+    {
+        var queue = Queue("acknowledged");
+        await _provider.CreateQueueAsync(queue);
+        for (var i = 0; i < 3; i++) fixture.PublishToQueue(queue, $"message-{i}");
+        Assert.Equal(3, fixture.ConsumeAndAcknowledge(queue, 3));
+
+        long? acknowledged = null;
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (acknowledged != 3 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(500));
+            acknowledged = (await _provider.GetQueuesAsync()).Single(q => q.Name == queue).AcknowledgedMessageCount;
+        }
+
+        Assert.Equal(3, acknowledged);
+        Assert.True(_provider.Capabilities.SupportsProcessedCounts);
+    }
+
+    [Fact]
     public async Task Receive_returns_the_message_and_removes_it_from_the_queue()
     {
         var queue = Queue("receive");

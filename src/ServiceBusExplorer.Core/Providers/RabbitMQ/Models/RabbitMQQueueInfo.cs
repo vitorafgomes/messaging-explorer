@@ -123,6 +123,12 @@ public class RabbitMQQueueInfo : IQueueEntity
     /// </summary>
     public double MessageRatePublish { get; set; }
 
+    /// <inheritdoc />
+    public long? AcknowledgedMessageCount { get; set; }
+
+    /// <inheritdoc />
+    public double? AcknowledgedPerSecond { get; set; }
+
     /// <summary>
     /// The node where this queue is located.
     /// </summary>
